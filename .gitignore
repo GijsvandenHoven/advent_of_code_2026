@@ -4,3 +4,5 @@
 /cmake-build-relwithdebinfo/
 .idea
 *.exe
+
+day*/day*.txt
