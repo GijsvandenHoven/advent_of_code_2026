@@ -24,24 +24,32 @@ NAMESPACE_DEF(DAY) {
             }
         }
 
-        void v1() const override {
+        void get_sorted_histogram(std::vector<std::pair<int,int>>& result) const {
             std::map<int, int> histogram;
             for (auto& v : IDs) {
                 histogram[v] += 1;
             }
-
-            std::vector<std::pair<int,int>> sorted (histogram.size());
-            std::partial_sort_copy(histogram.begin(), histogram.end(), sorted.begin(), sorted.end(), [](auto& p1, auto& p2) {
+            
+            result.resize(histogram.size());
+            std::partial_sort_copy(histogram.begin(), histogram.end(), result.begin(), result.end(), [](auto& p1, auto& p2) {
                 return p1.second > p2.second;
             });
+        }
 
-            std::ranges::for_each(sorted, [](auto& p) { std::cout << p.first << ", " << p.second << "\n"; });
+        void v1() const override {
+            std::vector<std::pair<int,int>> histo;
+            get_sorted_histogram(histo);
             
-            reportSolution(sorted[0].first * sorted[1].first * sorted[2].first);
+            reportSolution(histo[0].first * histo[1].first * histo[2].first);
         }
 
         void v2() const override {
-            reportSolution(0);
+            std::vector<std::pair<int,int>> histo;
+            get_sorted_histogram(histo);
+
+            std::ranges::reverse(histo);
+            
+            reportSolution(histo[0].first * histo[1].first * histo[2].first);
         }
 
         void parseBenchReset() override {
