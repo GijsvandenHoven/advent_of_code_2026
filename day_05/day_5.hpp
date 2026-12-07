@@ -18,11 +18,16 @@ struct OperandAccessor {
     int size;
     std::array<int, 2> accessor {};
 
-    int& operator[](size_t i) {
-        std::cout << "get " << i << ", has " << size << "\n"; 
+    void check(size_t i) const {
         if (i >= size) throw std::logic_error("Accessing operand at index " + std::to_string(i) + " while size is " + std::to_string(size));
+    }
+    
+    int& operator[](size_t i) {
+        check(i); return accessor[i];
+    }
 
-        return accessor[i];
+    const int& operator[](size_t i) const {
+        check(i); return accessor[i];
     }
 };
     
@@ -34,31 +39,31 @@ struct Button {
     explicit Button(int a) : operands(1) { operands[0] = a; }
     Button(int a, int b) : operands(2) { operands[0] = a; operands[1] = b; }
     
-    virtual int perform(int input) = 0;
+    [[nodiscard]] virtual int perform(int input) const = 0;
 };
 
 struct ConcatButton : Button {
     using Button::Button;
 
-    int perform(int input) override { return (10*input) + operands[0]; }
+    [[nodiscard]] int perform(int input) const override { return 10*input + operands[0]; }
 };
 
 struct MulButton : Button {
     using Button::Button;
 
-    int perform(int input) override { return input * operands[0]; }
+    [[nodiscard]] int perform(int input) const override { return input * operands[0]; }
 };
 
 struct DivButton : Button {
     using Button::Button;
 
-    int perform(int input) override { return input / operands[0]; }
+    [[nodiscard]] int perform(int input) const override { return input / operands[0]; }
 };
 
 struct SubstituteButton : Button {
     using Button::Button;
 
-    int perform(int input) override { // assumes single character replacing.
+    [[nodiscard]] int perform(int input) const override { // assumes single character replacing.
         char target = std::to_string(operands[0])[0];
         char replacer = std::to_string(operands[1])[0];
         auto s = std::to_string(input);
@@ -76,7 +81,7 @@ struct SubstituteButton : Button {
 struct OctalButton : Button {
     using Button::Button;
 
-    int perform(int input) override {
+    [[nodiscard]] int perform(int input) const override {
         int out = 0;
         int mul = 1;
         while (input != 0) {
@@ -93,7 +98,7 @@ struct OctalButton : Button {
 struct BackButton : Button {
     using Button::Button;
 
-    int perform(int input) override {
+    [[nodiscard]] int perform(int input) const override {
         return input/10;
     }
 };
@@ -129,19 +134,75 @@ struct FeatureFactory {
         return std::make_unique<SubstituteButton>(digit_1, digit_2);
     }
 };
+
+using Cache = std::map<std::pair<int, int>, std::set<int>>;
     
 CLASS_DEF(DAY) {
     public:
     DEFAULT_CTOR_DEF(DAY)
 
     void parse(std::ifstream &input) override {
-        int result = FeatureFactory::make("1->8")->perform(101);
+        while (! input.eof()) {
+            char c = static_cast<char>(input.get());
+            switch (c) {
+                default: throw std::logic_error("Parser consumed char " + std::to_string(c) + " Which is not allowed.");
+                case ' ': case EOF: continue;
+                case '[':
+                    std::string button_text;
+                    while (input.peek() != ']') {
+                        button_text += static_cast<char>(input.get());
+                    }
+                    input.get(); // consume ']'.
 
-        std::cout << "result = " << result << "\n";
+                    buttons.emplace_back(FeatureFactory::make(button_text));
+                    break;
+            }
+        }
+        // std::cout << "loaded " << buttons.size() << " buttons\n";
+    }
+
+    void get_n_opt(Cache& cache, std::set<int>& answer, int display = 0, int n_presses = 3) const {
+        if (n_presses == 0) {
+            return;
+        }
+        
+        auto key = std::make_pair(display, n_presses);
+        if (cache.contains(key)) {
+            std::cout << "CACHE HIT on " << key.first << " : " << key.second << "\n";
+            answer = cache[key];
+            return;
+        }
+
+        // unknown state. We must compute all possibilities from here.
+        for (const auto & button : buttons) {
+            int new_display = button->perform(display);
+            int new_n_presses = n_presses - 1;
+            std::set<int> results = { new_display };
+
+            get_n_opt(cache, results, new_display, new_n_presses);
+
+            answer.merge(results);
+        }
+
+        cache[ {display, n_presses} ] = answer;
     }
 
     void v1() const override {
-        reportSolution(0);
+        Cache c;
+        std::set<int> answer;
+        get_n_opt(c, answer, 0, 3);
+
+        int sum = 0;
+        for (auto& v : answer) {
+            sum += v;
+        }
+
+        for (auto& [key, value] : c) {
+            std::cout << key.first << ", " << key.second << " : (";
+            for (auto& v : value) std::cout << v << " ";
+            std::cout << ")\n";
+        }
+        reportSolution(sum);
     }
 
     void v2() const override {
@@ -149,10 +210,11 @@ CLASS_DEF(DAY) {
     }
 
     void parseBenchReset() override {
-
+        buttons.clear();
     }
 
     private:
+    std::vector<std::unique_ptr<Button>> buttons;
 };
 
 } // namespace
