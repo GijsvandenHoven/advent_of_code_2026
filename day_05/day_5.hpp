@@ -38,7 +38,9 @@ struct Button {
     Button() : operands(0) {}
     explicit Button(int a) : operands(1) { operands[0] = a; }
     Button(int a, int b) : operands(2) { operands[0] = a; operands[1] = b; }
-    
+
+    [[nodiscard]] int perform_safe(int input) const { int r = perform(input); return r > 9999 ? input : r; }
+protected:
     [[nodiscard]] virtual int perform(int input) const = 0;
 };
 
@@ -168,14 +170,14 @@ CLASS_DEF(DAY) {
         
         auto key = std::make_pair(display, n_presses);
         if (cache.contains(key)) {
-            std::cout << "CACHE HIT on " << key.first << " : " << key.second << "\n";
+            // std::cout << "CACHE HIT on " << key.first << " : " << key.second << "\n";
             answer = cache[key];
             return;
         }
 
         // unknown state. We must compute all possibilities from here.
         for (const auto & button : buttons) {
-            int new_display = button->perform(display);
+            int new_display = button->perform_safe(display);
             int new_n_presses = n_presses - 1;
             std::set<int> results = { new_display };
 
@@ -197,16 +199,37 @@ CLASS_DEF(DAY) {
             sum += v;
         }
 
-        for (auto& [key, value] : c) {
-            std::cout << key.first << ", " << key.second << " : (";
-            for (auto& v : value) std::cout << v << " ";
-            std::cout << ")\n";
-        }
+        // for (auto& [key, value] : c) {
+        //     std::cout << key.first << ", " << key.second << " : (";
+        //     for (auto& v : value) std::cout << v << " ";
+        //     std::cout << ")\n";
+        // }
         reportSolution(sum);
     }
 
+    void get_total_opt(std::set<int>& all, int display = 0) const {
+        
+        if (all.contains(display)) {
+            // std::cout << "already seen on " << display << "\n";
+            return;
+        }
+
+        // unknown state. We must compute all possibilities from here.
+        all.insert(display);
+        for (const auto & button : buttons) {
+            int new_display = button->perform_safe(display);
+            get_total_opt(all, new_display);
+        }
+    }
+
     void v2() const override {
-        reportSolution(0);
+        std::set<int> all;
+        get_total_opt(all);
+        int64_t sum = 0;
+        for (auto& v : all) {
+            sum += v;
+        }
+        reportSolution(sum);
     }
 
     void parseBenchReset() override {
