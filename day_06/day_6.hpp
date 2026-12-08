@@ -68,6 +68,13 @@ struct MarkedNode : Node {
         return neighbors<MarkedNode>() | std::views::filter([](MarkedNode* m){ return m->visit_value == 0; });
     }
 };
+
+struct CoordinateNode : Node {
+    int x = 0;
+    int y = 0;
+
+    explicit CoordinateNode(const Node& n) : Node(n) {}
+};
     
 CLASS_DEF(DAY) {
     public:
@@ -182,13 +189,62 @@ CLASS_DEF(DAY) {
         // How to apply a flip (V or H) to the coords:
         // Project the relative coords in the negative direction of the flipped axis/axes. Apply the constant offset to one point. Do the other two match Y/N ?
 
-        // How to fill in coords themselves: inward spiral pattern I think will work. Pick a corner. It's 0,0. mark it 'out'.
+        // How to fill in coords themselves: inward spiral pattern I think will work. Pick a corner. It's 0,0. mark it.
         // Select a node. Of all the connections for this, that are 'in', only choose this selection if that number is < 2. If the num is 1, it's a corner.
+        // [Added later] you MUST use tiebreak mechanisms for this number, otherwise a snake-like pattern would also be accepted by the algorithm. Use the recency of the pick's neighbours: older neighbors is better.
         // When a corner is hit: rotate the vector in this order: [1,0; 0,1; -1,0; 0,-1].
         // Once a full rotation is done, because of the in/out marking on nodes,
         // the starting point is not considered 'in' anymore, and the edge node only has 1 'in' connection after all, making a corner and beginning a spiral pattern.
         // Once a node is hit with '0', we must have hit the center.
+        std::array<const Node*, 4> corners {};
+        get_corners(corners);
+
+        std::vector<const Node*> spiral;
+        produce_spiral(*corners[0], spiral);
+
+        Graph<CoordinateNode> relative_coordinate_system = Node::clone_graph_as_augment<CoordinateNode>(graph);
         
+        int edge_len = static_cast<int>(std::sqrt(spiral.size()));
+        std::array<std::pair<int,int>, 4> vectors = {{ {1,0}, {0, 1}, {-1,0}, {0,-1} }};
+        int vec_index = 0;
+        auto next_vec = [&]() { vec_index = (vec_index + 1) % static_cast<int>(vectors.size()); };
+
+        int index = 1;
+        auto apply_vec = [&]() {
+            // apply the vector to the previous, that's the new one.
+            auto& prev = relative_coordinate_system.find(spiral[index-1]->id)->second;
+            auto& curr = relative_coordinate_system.find(spiral[index]->id)->second;
+            curr.x = prev.x + vectors.at(vec_index).first;
+            curr.y = prev.y + vectors.at(vec_index).second;
+            ++index;
+        };
+
+        // first and longest edge.
+        auto first = relative_coordinate_system.find(spiral[0]->id)->second;
+        first.x = 0;
+        first.y = 0; // could be skipped, initializes to 0,0. but risky.
+        for (int step = 0; step < edge_len - 1; ++step) {
+            apply_vec();
+        }
+        next_vec();
+        edge_len -= 1;
+        
+        while (edge_len > 0) {
+            for (int step = 0; step < edge_len; ++step) {
+                apply_vec();
+            }
+            next_vec();
+            for (int step = 0; step < edge_len; ++step) {
+                apply_vec();
+            }
+            next_vec();
+            edge_len -= 1;
+        }
+
+        for (auto& n : spiral) {
+            auto& entry = relative_coordinate_system.find(n->id)->second;
+            std::cout << entry.id << ": " << entry.x << ", " << entry.y << "\n";
+        }
         
         reportSolution(0);
     }
