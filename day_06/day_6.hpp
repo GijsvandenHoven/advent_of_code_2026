@@ -58,22 +58,14 @@ struct Node {
             return p;
         });
     }
-
-    void print_cons() const {
-        std::cout << "cons { ";
-        for (const auto* n : neighbors()) {
-            std::cout << n->id << ", ";
-        }
-        std::cout << "}\n";
-    }
 };
 
 struct MarkedNode : Node {
-    bool in = true;
+    int visit_value = 0;
 
     explicit MarkedNode(const Node& n) : Node(n) {}
-    [[nodiscard]] auto neighbors_that_are_in() const {
-        return neighbors<MarkedNode>() | std::views::filter([](MarkedNode* m){ return m->in; });
+    [[nodiscard]] auto neighbors_that_are_new() const {
+        return neighbors<MarkedNode>() | std::views::filter([](MarkedNode* m){ return m->visit_value == 0; });
     }
 };
     
@@ -115,39 +107,12 @@ CLASS_DEF(DAY) {
             add_line_to_graph(line);
         }
     }
-
-    static void BFS(const Node* start, int dist_goal, std::set<const Node*>& results) {
-        std::queue<std::pair<int, const Node*>> q; // kinda lazy to use the 8 byte pointer instead of the 4 byte ID.
-        std::set<const Node*> seen;
-        q.emplace(0, start);
-        seen.emplace(start);
-        std::cout << "given BFS on " << start->id << ", the following is on the dist edge:\n";
-        while (! q.empty()) {
-            auto [dist, current] = q.front();
-            q.pop();
-            
-            if (dist == dist_goal) {
-                std::cout << current->id << ", ";
-                results.emplace(current);
-            } else if (dist < dist_goal) {
-                for (auto& c : current->others) { // also lazy: range-based for and dealing with null instead of an iterator impl. hiding this risky detail.
-                    if (c && ! seen.contains(c)) {
-                        q.emplace(dist + 1, c);
-                        seen.emplace(c);
-                        // std::cout << "add to q: " << c->id << "\n";
-                    }
-                }
-            } // else dist > goal { don't care stop searching. }
-        }
-        std::cout << "\n";
-    }
-
+    
     void get_corners(std::array<const Node*, 4>& corners) const {
         auto try_add = [&corners, i = 0](const Node* n) mutable {
             if (i >= 4) throw std::logic_error("More than 4 corners.");
             corners[i] = n;
             ++i;
-            std::cout << "corner is " << n->id << "\n";
         };
         std::ranges::for_each(graph, [&](auto& kvp) {
             if (kvp.second.cons == 2) {
@@ -157,95 +122,57 @@ CLASS_DEF(DAY) {
     }
 
     void produce_spiral(const Node& start, std::vector<const Node*>& sequence) const {
-        graph.find(8)->second.print_cons();
-        
         auto copy_g = Node::clone_graph_as_augment<MarkedNode>(graph);
         auto* current = &copy_g.find(start.id)->second;
 
         sequence.emplace_back(&start);
-        std::cout << "start at " << start.id << "\n";
+        int visit_counter = 1;
 
-        std::array<int, 3> visit_memory { -1, -1, -1 };
-        auto contains = [&visit_memory](int i) { return std::ranges::any_of(visit_memory, [i](auto&v) { return v == i; }); };
-        auto add = [&visit_memory, i = 0ULL](int v) mutable { visit_memory[i] = v; i = (i+1)%visit_memory.size(); };
+        auto score = [](const MarkedNode* n) {
+            int score = 0;
+            for (auto* nn : n->neighbors<MarkedNode>()) {
+                score += nn->visit_value;
+            }
+            return score;
+        };
 
-        while (! std::ranges::empty(current->neighbors_that_are_in())) {
-            current->in = false;
-            int best_score = 10;
-            for (MarkedNode* n : current->neighbors_that_are_in()) {
-                auto dist = std::ranges::distance(n->neighbors_that_are_in());
-                if (dist < best_score) {
-                    current = n;
-                    std::cout << "\tnew best at " << dist << " by " << current->id << "\n";
-                    best_score = static_cast<int>(dist);
-                } else if (dist == best_score) {
-                    std::cout << "\tTIE ALERT between " << current->id << " and " << n->id << "\n";
-                    // use recent memory of visited ids to break the tie. Otherwise, doing a snake-like pattern instead of a spiral is possible.
-                    int pick_badness = 0;
-                    for (auto* nn : current->neighbors()) { // todo: use counter instead of bool to simplify. no visit mem needed.
-                        if (contains(nn->id)) {
-                            pick_badness += 1;
-                        }
-                    }
-                    int other_badness = 0;
-                    for (auto* nn : n->neighbors()) {
-                        if (contains(nn->id)) {
-                            other_badness += 1;
-                        }
-                    }
-                    if (other_badness < pick_badness) {
-                        current = n;
+        while (! std::ranges::empty(current->neighbors_that_are_new())) {
+            current->visit_value = visit_counter++;
+            int best_score = 4 * visit_counter;
+            int best_dist = 4;
+            auto* candidate = current;
+            for (MarkedNode* n : current->neighbors_that_are_new()) {
+                auto dist = std::ranges::distance(n->neighbors_that_are_new());
+                if (dist < best_dist) {
+                    candidate = n;
+                    best_dist = static_cast<int>(dist);
+                    best_score = score(n);
+                } else if (dist == best_dist) { // tiebreaker, favor 'older' nodes with a lower score. This makes a spiral instead of snake-like pattern.
+                    int this_score = score(n);
+                    if (this_score < best_score) {
+                        candidate = n;
+                        best_score = this_score;
                     }
                 }
             }
 
-            std::cout << "next in seq: " << current->id << "\n";
-            add(current->id);
+            current = candidate;
+            
             sequence.emplace_back(& graph.find(current->id)->second);
         }
     }
 
     void v1() const override {
-        // 0. know square grid size from the largest number.
-        // 1. find corners
-        // 2. BFS the node that is (x) away from all corners.
-        double r = std::sqrt(graph.size());
-        int side = static_cast<int>(r);
-        if (r != side) {
-            throw std::logic_error("Not square.");
-        }
-
+        // 1. get the corners by picking those with only 2 connections
+        // 2. Use a BFS-like visit-once system with tiebreak tricks to produce an inward spiral from a corner
+        // 3. The end of the spiral must be the center.
         std::array<const Node*, 4> corners {};
         get_corners(corners);
 
         std::vector<const Node*> spiral;
         produce_spiral(*corners[0], spiral);
-
-        for (auto& v : spiral) {
-            std::cout << v->id << ", ";
-        }
-        std::cout << "\n and btw last item is\n" << spiral.back()->id << "\n";
-
-        // technically doing this intersection on just two opposing corners is enough, but we don't know the opposing corners.
-        const int dist_to_center = (side / 2) + (side / 2);
-        std::array<std::set<const Node*>, 4> candidates;
-        for (int i = 0; i < corners.size(); ++i) {
-            std::set<const Node*> hits;
-            BFS(corners[i], dist_to_center, hits);
-
-            candidates[i] = std::move(hits);
-        }
-
-        std::set<const Node*> answer = candidates[0];
-        for (int i = 1; i < candidates.size(); ++i) {
-            candidates[i].merge(answer); // answer will be the set intersection of the two. The intersection of all candidates is the center.
-        }
-
-        if (answer.size() != 1) {
-            throw std::logic_error("More than one center found.");
-        }
         
-        reportSolution((*answer.begin())->id);
+        reportSolution(spiral.back()->id);
     }
 
     void v2() const override {
@@ -261,6 +188,8 @@ CLASS_DEF(DAY) {
         // Once a full rotation is done, because of the in/out marking on nodes,
         // the starting point is not considered 'in' anymore, and the edge node only has 1 'in' connection after all, making a corner and beginning a spiral pattern.
         // Once a node is hit with '0', we must have hit the center.
+        
+        
         reportSolution(0);
     }
 
