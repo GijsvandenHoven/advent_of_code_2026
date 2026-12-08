@@ -3,6 +3,7 @@
 // This is where you would write your solution. You will probably not need a .cpp file.
 
 #include <iostream>
+#include <queue>
 
 #include "../util/Day.hpp"
 #include "../util/macros.hpp"
@@ -70,8 +71,30 @@ CLASS_DEF(DAY) {
         }
     }
 
-    void BFS(const Node* start, int dist_goal, std::set<const Node*>& results) const {
-        // TODO
+    static void BFS(const Node* start, int dist_goal, std::set<const Node*>& results) {
+        std::queue<std::pair<int, const Node*>> q; // kinda lazy to use the 8 byte pointer instead of the 4 byte ID.
+        std::set<const Node*> seen;
+        q.emplace(0, start);
+        seen.emplace(start);
+        std::cout << "given BFS on " << start->id << ", the following is on the dist edge:\n";
+        while (! q.empty()) {
+            auto [dist, current] = q.front();
+            q.pop();
+            
+            if (dist == dist_goal) {
+                std::cout << current->id << ", ";
+                results.emplace(current);
+            } else if (dist < dist_goal) {
+                for (auto& c : current->others) { // also lazy: range-based for and dealing with null instead of an iterator impl. hiding this risky detail.
+                    if (c && ! seen.contains(c)) {
+                        q.emplace(dist + 1, c);
+                        seen.emplace(c);
+                        std::cout << "add to q: " << c->id << "\n";
+                    }
+                }
+            } // else dist > goal { don't care stop searching. }
+        }
+        std::cout << "\n";
     }
 
     void v1() const override {
@@ -90,6 +113,7 @@ CLASS_DEF(DAY) {
             if (i >= 4) throw std::logic_error("More than 4 corners.");
             corners[i] = n;
             ++i;
+            std::cout << "corner is " << n->id << "\n";
         };
         std::ranges::for_each(graph, [&](auto& kvp) {
             if (kvp.second.cons == 2) {
@@ -110,8 +134,12 @@ CLASS_DEF(DAY) {
         for (int i = 1; i < candidates.size(); ++i) {
             candidates[i].merge(answer); // answer will be the set intersection of the two. The intersection of all candidates is the center.
         }
+
+        if (answer.size() != 1) {
+            throw std::logic_error("More than one center found.");
+        }
         
-        reportSolution(0);
+        reportSolution((*answer.begin())->id);
     }
 
     void v2() const override {
