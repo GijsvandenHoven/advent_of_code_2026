@@ -204,7 +204,8 @@ CLASS_DEF(DAY) {
 
         Graph<CoordinateNode> relative_coordinate_system = Node::clone_graph_as_augment<CoordinateNode>(graph);
         
-        int edge_len = static_cast<int>(std::sqrt(spiral.size()));
+        const int edge_len = static_cast<int>(std::sqrt(spiral.size()));
+        int spiral_edge_len = edge_len;
         std::array<std::pair<int,int>, 4> vectors = {{ {1,0}, {0, 1}, {-1,0}, {0,-1} }};
         int vec_index = 0;
         auto next_vec = [&]() { vec_index = (vec_index + 1) % static_cast<int>(vectors.size()); };
@@ -223,26 +224,47 @@ CLASS_DEF(DAY) {
         auto first = relative_coordinate_system.find(spiral[0]->id)->second;
         first.x = 0;
         first.y = 0; // could be skipped, initializes to 0,0. but risky.
-        for (int step = 0; step < edge_len - 1; ++step) {
+        for (int step = 0; step < spiral_edge_len - 1; ++step) {
             apply_vec();
         }
         next_vec();
-        edge_len -= 1;
+        spiral_edge_len -= 1;
         
-        while (edge_len > 0) {
-            for (int step = 0; step < edge_len; ++step) {
+        while (spiral_edge_len > 0) {
+            for (int step = 0; step < spiral_edge_len; ++step) {
                 apply_vec();
             }
             next_vec();
-            for (int step = 0; step < edge_len; ++step) {
+            for (int step = 0; step < spiral_edge_len; ++step) {
                 apply_vec();
             }
             next_vec();
-            edge_len -= 1;
+            spiral_edge_len -= 1;
+        }
+
+        auto h_flipped = Node::clone_graph_as_augment<CoordinateNode>(graph);
+        for (auto& kvp : h_flipped) {
+            auto& ref = relative_coordinate_system.find(kvp.first)->second;
+            kvp.second.x = std::abs(ref.x - (edge_len-1));
+            kvp.second.y = ref.y;
+        }
+
+        auto v_flipped = Node::clone_graph_as_augment<CoordinateNode>(graph);
+        for (auto& kvp : v_flipped) {
+            auto& ref = relative_coordinate_system.find(kvp.first)->second;
+            kvp.second.x = ref.x;
+            kvp.second.y = std::abs(ref.y - (edge_len-1));;
+        }
+
+        auto cw_rot = Node::clone_graph_as_augment<CoordinateNode>(graph);
+        for (auto& kvp : cw_rot) {
+            auto& ref = relative_coordinate_system.find(kvp.first)->second;
+            kvp.second.x = ref.y;
+            kvp.second.y = std::abs(ref.x - (edge_len-1));;
         }
 
         for (auto& n : spiral) {
-            auto& entry = relative_coordinate_system.find(n->id)->second;
+            auto& entry = cw_rot.find(n->id)->second;
             std::cout << entry.id << ": " << entry.x << ", " << entry.y << "\n";
         }
         

@@ -1,0 +1,168 @@
+BASE
+
+36,27 rel
+47,30 actual
+
++11,+3
+
+
+7,9 rel
+29,59 actual
+
++22,+50
+
+
+31,36 rel
+56,35 actual
+
++25,-1
+
+
+edge distances manhattan:
+
+17   (far side, far side)
+
+16   (nearside, nearside)
+
+13   (far side, far side)
+
+
+H FLIPPED
+
+4,27  rel
+47,30 actual
+
++43,+3
+
+33,9 rel
+29,59 actual
+
+-4,+50
+
+9,36 rel
+56,35 actual
+
+47,-1
+
+
+
+
+V FLIPPED
+
+36,13 rel
+47,30 actual
+
++11,+17
+
+
+7,31 rel
+29,59 actual
+
++22,+28
+
+
+
+31,4 rel
+56,35 actual
+
++25,31
+
+
+ROT 90 CW
+
+27,4  rel
+47,30 actual
+
++20,+26
+
+
+9,33  rel
+29,59 actual
+
++20,26
+
+36,9  rel
+56,35 actual
+
++20,+26
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+orientations to try
+
+A B
+
+C D
+
+
+B A
+
+D C
+
+
+C D
+
+A B
+
+
+D C
+
+B A
+
+
+rotations also... like 90 degree ccw
+
+C A
+
+D B
+
+
+A C
+
+B D
+
+
+D B
+
+C A
+
+B D
+
+A C
+
+
+but if you 180 ccw:
+
+AB
+CD
+
+CD
+AB
+
+.. matches the original flips.
+
+
+90 degree CW:
+
+CA
+DB
+
+... seen
+
+Sufficient: only neutral, hflip vflip, hvflip, 90, 90hflip, 90vflip, 90hvflip.  (8)
