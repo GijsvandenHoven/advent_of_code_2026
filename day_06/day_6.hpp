@@ -242,33 +242,36 @@ CLASS_DEF(DAY) {
             spiral_edge_len -= 1;
         }
 
-        auto h_flipped = Node::clone_graph_as_augment<CoordinateNode>(graph);
-        for (auto& kvp : h_flipped) {
-            auto& ref = relative_coordinate_system.find(kvp.first)->second;
-            kvp.second.x = std::abs(ref.x - (edge_len-1));
-            kvp.second.y = ref.y;
-        }
-
-        auto v_flipped = Node::clone_graph_as_augment<CoordinateNode>(graph);
-        for (auto& kvp : v_flipped) {
-            auto& ref = relative_coordinate_system.find(kvp.first)->second;
-            kvp.second.x = ref.x;
-            kvp.second.y = std::abs(ref.y - (edge_len-1));;
-        }
-
+        // Below code used in conjunction with despair.txt to find the answer. Meat computer.
+        
+        // auto h_flipped = Node::clone_graph_as_augment<CoordinateNode>(graph);
+        // for (auto& kvp : h_flipped) {
+        //     auto& ref = relative_coordinate_system.find(kvp.first)->second;
+        //     kvp.second.x = std::abs(ref.x - (edge_len-1));
+        //     kvp.second.y = ref.y;
+        // }
+        //
+        // auto v_flipped = Node::clone_graph_as_augment<CoordinateNode>(graph);
+        // for (auto& kvp : v_flipped) {
+        //     auto& ref = relative_coordinate_system.find(kvp.first)->second;
+        //     kvp.second.x = ref.x;
+        //     kvp.second.y = std::abs(ref.y - (edge_len-1));;
+        // }
+        //
         auto cw_rot = Node::clone_graph_as_augment<CoordinateNode>(graph);
         for (auto& kvp : cw_rot) {
             auto& ref = relative_coordinate_system.find(kvp.first)->second;
             kvp.second.x = ref.y;
             kvp.second.y = std::abs(ref.x - (edge_len-1));;
         }
-
-        for (auto& n : spiral) {
-            auto& entry = cw_rot.find(n->id)->second;
-            std::cout << entry.id << ": " << entry.x << ", " << entry.y << "\n";
-        }
         
-        reportSolution(0);
+        // for (auto& n : spiral) {
+        //     auto& entry = cw_rot.find(n->id)->second;
+        //     std::cout << entry.id << ": " << entry.x << ", " << entry.y << "\n";
+        // }
+
+        auto& this_year = cw_rot.find(2026)->second;
+        reportSolution(std::to_string(this_year.x + 20) + "," + std::to_string(this_year.y + 26));
     }
 
     void parseBenchReset() override {
