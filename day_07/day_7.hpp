@@ -16,14 +16,24 @@ NAMESPACE_DEF(DAY) {
 struct Direction;
 using DirectionPtr = std::unique_ptr<Direction>;
 using DirMap = std::map<std::string, std::vector<DirectionPtr>>;
+
+struct Node {
+    int x{};
+    int y{};
+    bool known = false;
+    std::string id;
+    std::set<Node*> edges;
+
+    Node() = delete;
+    explicit Node(std::string s) : id(std::move(s)) {}
+};
     
 struct Direction {
     virtual ~Direction() = default;
     Direction() = delete;
     explicit Direction(std::string id) : id(std::move(id)) {}
 
-    [[nodiscard]] virtual bool references_label(const std::string& lbl) const = 0;
-    [[nodiscard]] virtual std::pair<bool, std::pair<int,int>> try_deduce(const DirMap& ref, const std::map<std::string, std::pair<int,int>>& known) = 0;
+    virtual void register_labels_as_nodes(std::map<std::string, Node>& graph) const { graph.emplace(id, Node(id)); }
     [[nodiscard]] virtual std::pair<int,int> get_location(const DirMap& ref) const = 0;
     [[nodiscard]] static std::pair<int, int> get_location(const std::vector<DirectionPtr>& multi, const DirMap& ref) {
         if (multi.empty()) throw std::logic_error("This is empty.");
@@ -62,17 +72,6 @@ struct Direction {
         ss >> x; ss.get(); ss >> y;
         return std::make_pair(x, y);
     }
-
-    static void everything_referencing_label(const std::string& label, const DirMap& all, std::vector<const Direction*>& out) {
-        for (auto& kvp : all) {
-            for (auto& dir : kvp.second) {
-                if (dir->references_label(label)) {
-                    std::cout << "lbl referenced by: "; dir->print(); std::cout << "\n";
-                    out.emplace_back(dir.get());
-                }
-            }
-        }
-    }
 };
 
 struct AbsoluteDirection : Direction {
@@ -86,16 +85,8 @@ struct AbsoluteDirection : Direction {
         std::cout << "At " << x << ", " << y << "\n";
     }
 
-   [[nodiscard]] bool references_label(const std::string& lbl) const override {
-        return id == lbl;
-    }
-
     [[nodiscard]] std::pair<int,int> get_location(const DirMap& ref) const override {
         return std::make_pair(x,y);
-    }
-
-    [[nodiscard]] std::pair<bool, std::pair<int,int>> try_deduce(const DirMap& ref, const std::map<std::string, std::pair<int,int>>& known) override {
-        return { true, {x,y} };
     }
 
     int x;
@@ -105,13 +96,17 @@ struct AbsoluteDirection : Direction {
 struct BetweenDirection : Direction {
     BetweenDirection(const std::string& id, std::string first, std::string second) : Direction(id), left(std::move(first)), right(std::move(second)) {}
 
-    [[nodiscard]] bool references_label(const std::string& lbl) const override {
-        return id == lbl || left == lbl || right == lbl;
-    }
-    
-    [[nodiscard]] std::pair<bool, std::pair<int,int>> try_deduce(const DirMap& ref, const std::map<std::string, std::pair<int,int>>& known) override {
-        std::cout << "between direction deduction unsupported\n";
-        return { false, {0,0} };
+    void register_labels_as_nodes(std::map<std::string, Node>& graph) const override {
+        Direction::register_labels_as_nodes(graph);
+        graph.emplace(left, Node(left));
+        graph.emplace(right, Node(right));
+
+        graph.at(id).edges.emplace(& graph.at(left));
+        graph.at(left).edges.emplace(& graph.at(id));
+        graph.at(id).edges.emplace(& graph.at(right));
+        graph.at(right).edges.emplace(& graph.at(id));
+        graph.at(right).edges.emplace(& graph.at(left));
+        graph.at(left).edges.emplace(& graph.at(right));
     }
     
     [[nodiscard]] std::pair<int,int> get_location(const DirMap& ref) const override {
@@ -141,29 +136,13 @@ struct RelativeDirection : Direction {
         y = xy.second;
     }
 
-    [[nodiscard]] bool references_label(const std::string& lbl) const override {
-        return id == lbl || target == lbl;
-    }
+    void register_labels_as_nodes(std::map<std::string, Node>& graph) const override {
+        Direction::register_labels_as_nodes(graph);
+        graph.emplace(target, Node(target));
 
-    [[nodiscard]] std::pair<bool, std::pair<int,int>> try_deduce(const DirMap& ref, const std::map<std::string, std::pair<int,int>>& known) override {
-
-        if (known.contains(target)) {
-            std::cout << id << " was trivially deducible.\n";
-            auto coords = known.at(target);
-            return {true, { coords.first + x, coords.second + y }};
-        }
-        
-        std::vector<const Direction*> leads;
-        everything_referencing_label(target, ref, leads);
-        for (auto& lead : leads) {
-            std::cout << lead->id << "is referencing " << target << " : "; lead->print(); std::cout << "\n";
-            if (known.contains(lead->id)) { // known by substitution.
-                auto coords = known.at(lead->id);
-                return { true, {  } };
-            }
-        }
-        
-        return { false, {0,0} };
+        // sure hope this graph internals never change because we are just pointing into it :)
+        graph.at(id).edges.emplace(& graph.at(target));
+        graph.at(target).edges.emplace(& graph.at(id));
     }
 
     [[nodiscard]] std::pair<int,int> get_location(const DirMap& ref) const override {
@@ -212,16 +191,6 @@ struct DirectionFactory {
         }
     }
 };
-
-struct Node {
-    int x{};
-    int y{};
-    bool known = false;
-    std::string id;
-
-    Node() = delete;
-    explicit Node(std::string s) : id(std::move(s)) {}
-};
     
 CLASS_DEF(DAY) {
     public:
@@ -241,30 +210,18 @@ CLASS_DEF(DAY) {
                 directions[key].emplace_back(std::move(direction));
             }
         }
-
-        // for (auto& kvp : directions) {
-        //     std::cout << kvp.first << " : "; kvp.second->print();
-        // }
+        
+        for (auto& kvp : directions) {
+            for (auto& direction : kvp.second) {
+                direction->register_labels_as_nodes(graph_blueprint);
+            } 
+        }
     }
 
     void v1() const override {
         // thankfully there is only one shovel.
         auto [x, y] = directions.at("SHOVEL")[0]->get_location(directions);
         reportSolution(std::to_string(x) + "," + std::to_string(y));
-    }
-
-    std::pair<bool, std::pair<int,int>> try_deduce(const std::vector<DirectionPtr>& clues, std::map<std::string, std::pair<int,int>>& coords) const {
-        bool success = false;
-        std::pair<int,int> ans;
-        for (auto& dp : clues) {
-            auto r = dp->try_deduce(directions, coords);
-            if (r.first) {
-                ans = r.second;
-                break;
-            }
-        }
-
-        return std::make_pair(success, ans);
     }
 
     void v2() const override {
@@ -278,25 +235,73 @@ CLASS_DEF(DAY) {
                 std::cout << "Caught out of range for " << kvp.first << ", not noted as a coordinate.\n";
             }
         });
-        // for (auto& kvp : coords) {
-        //     std::cout << kvp.first << ": " << kvp.second.first << " , " << kvp.second.second << "\n";
-        // }
 
-        std::cout << " There are " << directions.size() << " dirs, but " << coords.size() << " known spots\n";
-
-        std::cout << "PROTOTYPE ZONE:\n";
-
-        // create a graph by making an entry for every node, then assigning coordinates that are known.
-        // 
-        std::map<std::string, Node> graph;
-        std::ranges::for_each(directions, [&](auto& kvp) {
-            
-        });
+        auto graph = graph_blueprint;
+        // yes, my pointer shortcut hack now forces me to deal with them...
+        for (auto& [k, v] : graph) {
+            auto tmp = v.edges;
+            v.edges.clear();
+            for (auto& n : tmp) {
+                v.edges.emplace(&graph.at(n->id));
+            }
+        }
         
-        // auto ans = try_deduce(directions.at("VFKWJ"), coords);
-        // if (ans.first) {
-        //     std::cout << "x: " << ans.second.first << ", " << ans.second.second << "\n";
-        // } else std::cout << "nope.\n";
+        for (auto& [k, v] : graph) {
+            if (coords.contains(k)) {
+                auto [x, y] = coords.at(k);
+                v.known = true;
+                v.x = x;
+                v.y = y;
+            }
+        }
+
+        std::queue<std::pair<Node*, Node*>> work;
+        std::map<Node*, Node*> seen;
+        auto* s = &graph.at("X");
+        work.emplace(s, nullptr);
+        seen.emplace(s, nullptr);
+
+        Node* first_known = nullptr;
+        while (! work.empty()) {
+            auto [c, parent] = work.front();
+            work.pop();
+            
+            if (c->known) {
+                first_known = c;
+                break;
+            }
+            
+            for (auto* con : c->edges) {
+                if (! seen.contains(con)) {
+                    seen.emplace(con, c);
+                    work.emplace(con, c);
+                }
+            }
+        }
+
+        std::cout << first_known->id << " - ";
+        Node* parent = seen.at(first_known);
+        while (parent) {
+            std::cout << parent->id << " - ";
+            parent = seen.at(parent);
+        }
+        std::cout << "\n";
+
+        {
+            auto [x,y] = coords.at("SHPVF");
+            std::cout << "SHPVF " << x << ", " << y << "\n";
+        }
+        {
+            auto [x,y] = coords.at("FMCTS");
+            std::cout << "FMCTS " << x << ", " << y << "\n";
+
+            coords.emplace("FWDKD", coords.at("FMCTS"));
+            auto& n = graph.at("FWDKD");
+            n.known = true;
+            auto [xx,yy] = coords.at("FWDKD");
+            n.x = xx;
+            n.y = yy;
+        }
         
         reportSolution(0);
     }
@@ -307,6 +312,7 @@ CLASS_DEF(DAY) {
 
     private:
     DirMap directions;
+    std::map<std::string, Node> graph_blueprint;
 };
 
 } // namespace
