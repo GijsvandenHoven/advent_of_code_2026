@@ -1,0 +1,7 @@
+there needs to be deduction stuff.
+
+* Substitution can happen: a relative position whose reference does not exist
+    But a different node that _is_ known might also reference it.
+        So the unknown position is relative + relative' = known.
+        
+* A 'between' can be calculated if two points out of three are known.
