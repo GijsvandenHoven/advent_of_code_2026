@@ -6,6 +6,8 @@
 #include <utility>
 
 #include "day_7.hpp"
+#include "day_7.hpp"
+#include "day_7.hpp"
 #include "../util/Day.hpp"
 #include "../util/macros.hpp"
 
@@ -13,306 +15,264 @@
 
 NAMESPACE_DEF(DAY) {
 
-struct Direction;
-using DirectionPtr = std::unique_ptr<Direction>;
-using DirMap = std::map<std::string, std::vector<DirectionPtr>>;
-
+struct XYVect { int x; int y; };
+struct Graph;
+struct Edge;
+struct Betweener;
+    
 struct Node {
-    int x{};
-    int y{};
-    bool known = false;
-    std::string id;
-    std::set<Node*> edges;
-
-    Node() = delete;
-    explicit Node(std::string s) : id(std::move(s)) {}
-};
-    
-struct Direction {
-    virtual ~Direction() = default;
-    Direction() = delete;
-    explicit Direction(std::string id) : id(std::move(id)) {}
-
-    virtual void register_labels_as_nodes(std::map<std::string, Node>& graph) const { graph.emplace(id, Node(id)); }
-    [[nodiscard]] virtual std::pair<int,int> get_location(const DirMap& ref) const = 0;
-    [[nodiscard]] static std::pair<int, int> get_location(const std::vector<DirectionPtr>& multi, const DirMap& ref) {
-        if (multi.empty()) throw std::logic_error("This is empty.");
-        
-        bool first = true;
-        std::pair<int,int> truth;
-        for (auto& entry : multi) {
-            try {
-                auto spot = entry->get_location(ref);
-                if (first) {
-                    first = false;
-                    truth = spot;
-                }
-
-                if (truth != spot) {
-                    throw std::logic_error(entry->id + " has conflicting locations.");
-                }
-            } catch (std::out_of_range&) {
-                std::cout << "Caught something for " << entry->id << ", keep trying...\n";
-            }
-        }
-
-        if (first) {
-            throw std::out_of_range { "This has zero coordinates that can be resolved..." };
-        }
-
-        return truth;
-    }
-    virtual void print() const = 0;
-    std::string id;
-
-    static std::pair<int,int> parse_coords(const std::string& coords) {
-        std::istringstream ss(coords);
-        int x;
-        int y;
-        ss >> x; ss.get(); ss >> y;
-        return std::make_pair(x, y);
-    }
+    const std::string id;
+    std::vector<Edge> connections;
+    std::vector<Betweener> between_connections; // I just don't feel like making it object-oriented on 'edge' :)
 };
 
-struct AbsoluteDirection : Direction {
-    AbsoluteDirection(const std::string& id, const std::string& coords) : Direction(id) {
-        auto xy = parse_coords(coords);
-        x = xy.first;
-        y = xy.second;
-    }
-
-    void print() const override {
-        std::cout << "At " << x << ", " << y << "\n";
-    }
-
-    [[nodiscard]] std::pair<int,int> get_location(const DirMap& ref) const override {
-        return std::make_pair(x,y);
-    }
-
-    int x;
-    int y;
+struct Edge {
+    const Node* to;
+    const XYVect cost;
 };
 
-struct BetweenDirection : Direction {
-    BetweenDirection(const std::string& id, std::string first, std::string second) : Direction(id), left(std::move(first)), right(std::move(second)) {}
-
-    void register_labels_as_nodes(std::map<std::string, Node>& graph) const override {
-        Direction::register_labels_as_nodes(graph);
-        graph.emplace(left, Node(left));
-        graph.emplace(right, Node(right));
-
-        graph.at(id).edges.emplace(& graph.at(left));
-        graph.at(left).edges.emplace(& graph.at(id));
-        graph.at(id).edges.emplace(& graph.at(right));
-        graph.at(right).edges.emplace(& graph.at(id));
-        graph.at(right).edges.emplace(& graph.at(left));
-        graph.at(left).edges.emplace(& graph.at(right));
-    }
-    
-    [[nodiscard]] std::pair<int,int> get_location(const DirMap& ref) const override {
-        auto [ax, ay] = Direction::get_location(ref.at(left), ref);
-        auto [bx, by] = Direction::get_location(ref.at(right), ref);
-
-        auto sx = ax + bx;
-        auto sy = ay + by;
-
-        if (sx % 2 == 1 || sy % 2 == 1) throw std::logic_error("integer division, yo");
-        
-        return std::make_pair(sx/2,sy/2);
-    }
-
-    void print() const override {
-        std::cout << "Between " << left << ", " << right << "\n";
-    }
-    
-    std::string left;
-    std::string right;
+struct Betweener {
+    const Node* left;
+    const Node* right;
+    const Node* center;
 };
 
-struct RelativeDirection : Direction {
-    RelativeDirection(const std::string& id, const std::string& offset, std::string target) : Direction(id), target(std::move(target)) {
-        auto xy = parse_coords(offset);
-        x = xy.first;
-        y = xy.second;
-    }
-
-    void register_labels_as_nodes(std::map<std::string, Node>& graph) const override {
-        Direction::register_labels_as_nodes(graph);
-        graph.emplace(target, Node(target));
-
-        // sure hope this graph internals never change because we are just pointing into it :)
-        graph.at(id).edges.emplace(& graph.at(target));
-        graph.at(target).edges.emplace(& graph.at(id));
-    }
-
-    [[nodiscard]] std::pair<int,int> get_location(const DirMap& ref) const override {
-        auto [rx, ry] = Direction::get_location(ref.at(target), ref);
-        return std::make_pair(x+rx,y+ry);
-    }
-
-    void print() const override {
-        std::cout << "Relative to " << target << ", " << x << ", " << y << "\n";
-    }
-
-    std::string target;
-    int x;
-    int y;
-};
-
-struct DirectionFactory {
-    static DirectionPtr MakeDirection(const std::string& id, std::istringstream& data) {
-        std::string token;
-        std::vector<std::string> words;
-        while (std::getline(data, token, ' ')) { words.emplace_back(token);  }
-        
-        if (words.front() != "is") throw std::logic_error("input data misaligned.");
-        
-        constexpr auto hasher = [](std::string_view s) {
-            int result = 0;
-            for (int i = 0; i < 4 && i < s.size(); ++i) {
-                result |= static_cast<int>(s[i]) << (i * 8); // very cryptographically secure, never collides ever.
-            }
-
-            return result;
-        };
-        
-        switch (hasher(words[1])) {
-            case hasher("at"):
-                return std::make_unique<AbsoluteDirection>(id, words[2]);
-            case hasher("between"):
-                return std::make_unique<BetweenDirection>(id, words[2], words[4]);
-            default:
-                switch (hasher(words[2])) {
-                case hasher("from"):
-                        return std::make_unique<RelativeDirection>(id, words[1], words[3]);
-                default:
-                        throw std::logic_error("Unknown data string.");
-                }
+struct Graph : std::map<std::string, Node*> {
+    ~Graph() {
+        for (auto p : *this | std::views::values) {
+            delete p;
         }
     }
+
+    Node* try_add(const std::string& id) {
+        if (! this->contains(id)) {
+            auto* node = new Node(id);
+            this->emplace(id, node);
+        }
+
+        return this->at(id);
+    }
+
+    /**
+     * From k1 to k2, write an edge with cost 'distance'. From k2 to k1, write an edge with cost '-distance'.
+     */
+    static void bi_connect(Node* k1, Node* k2, XYVect distance) {
+        k1->connections.emplace_back(k2, distance);
+        k2->connections.emplace_back(k1, XYVect{ -distance.x, -distance.y });
+    }
+
+    void add_abs_dir_to_graph(const std::string& key, XYVect numbers) {
+        auto node = try_add(key);
+        bi_connect(this->at("ANCHOR"), node, numbers);
+    }
+    
+    void add_rel_dir_to_graph(const std::string& key, XYVect numbers, const std::string& to) {
+        auto left = try_add(key);
+        auto right = try_add(to);
+        bi_connect(right, left, numbers); // Intentionally swapped. From 'right' to 'left' is done by adding the numbers: left is {numbers} from right.
+    }
+
+    void add_between_dir_to_graph(const std::string& key, const std::string& t1, const std::string& t2) {
+        auto left = try_add(t1);
+        auto right = try_add(t2);
+        auto center = try_add(key);
+
+        // everybody gets a copy!
+        Betweener b{ left, right, center };
+        left->between_connections.emplace_back(b);
+        right->between_connections.emplace_back(b);
+        center->between_connections.emplace_back(b);
+    }
+    
 };
+
+static int indent = 0; // :)
+
+struct IDTR {};
+inline std::ostream& operator<<(std::ostream& os, const IDTR& _)
+{
+    for (int i = 0; i < indent; ++i) { os << "\t"; }
+    return os;
+}
+
+inline std::ostream& operator<<(std::ostream& os, const Edge& e) {
+    os << "Edge { " << e.to->id << " : " << e.cost.x << ", " << e.cost.y << " }";
+    return os;
+}
+
+inline std::ostream& operator<<(std::ostream& os, const Betweener& e) {
+    os << "Between { " << e.left->id << " -- " << e.center->id << " -- " << e.right->id << " }"; 
+    return os;
+}
+    
+inline std::ostream& operator<<(std::ostream& os, const Node& n) {
+    os << "Node {\n";
+    ++indent;
+    os << IDTR{} << "id: " << n.id << "\n";
+    os << IDTR{} << "cons:\n";
+    ++indent;
+    for (auto& e : n.connections) { os << IDTR{} << e << "\n"; }
+    for (auto& e : n.between_connections) { os << IDTR{} << e << "\n"; }
+    --indent;
+    --indent;
+    os << IDTR{} << "}";
+    return os;
+}
+    
+inline std::ostream& operator<<(std::ostream& os, const Graph& g) {
+    os << "Graph {\n";
+    ++indent;
+    std::ranges::for_each(g, [&os](auto& kvp) {
+        os << IDTR{} << kvp.first << ": " << *kvp.second << "\n";
+    });
+    --indent;
+    os << IDTR{} << "}";
+    return os;
+}
     
 CLASS_DEF(DAY) {
     public:
     DEFAULT_CTOR_DEF(DAY)
-
+    
     void parse(std::ifstream &input) override {
+        auto anchor = new Node("ANCHOR");
+        graph.emplace("ANCHOR", anchor);
+        
         std::string line;
         while (std::getline(input, line)) {
-            std::string key;
             std::istringstream ss(line);
-            std::getline(ss, key, ' ');
+            std::vector<std::string> tokens;
+            std::string token;
+            while (std::getline(ss, token, ' ')) {
+                tokens.emplace_back(token);
+            }
 
-            auto direction = DirectionFactory::MakeDirection(key, ss);
-            if (directions.contains(key)) {
-                directions.at(key).emplace_back(std::move(direction));
+            auto toXY = [](std::string& s) {
+                std::istringstream ss(s);
+                int x; int y;
+                ss >> x; ss.get(); ss >> y;
+                return XYVect {x,y};
+            };
+            const auto& key = tokens[0];
+            const auto& delim = tokens[2]; // [1] is always 'is'.
+            std::string numbers;
+            std::string t1;
+            std::string t2;
+            if (delim == "between") {
+                t1 = tokens[3];
+                t2 = tokens[5];
+                graph.add_between_dir_to_graph(key, t1, t2);
+            } else if (delim == "at") {
+                numbers = tokens[3];
+                graph.add_abs_dir_to_graph(key, toXY(numbers));
             } else {
-                directions[key].emplace_back(std::move(direction));
+                numbers = tokens[2];
+                t1 = tokens[4];
+                graph.add_rel_dir_to_graph(key, toXY(numbers), t1);
             }
         }
-        
-        for (auto& kvp : directions) {
-            for (auto& direction : kvp.second) {
-                direction->register_labels_as_nodes(graph_blueprint);
+    }
+
+    /**
+     * A betweener can be solved if two out of three entries are known. If all three are known, obviously we have to do nothing.
+     * Returns the node that was 'solved', or nullptr otherwise.
+     */
+    static const Node* try_solve_betweener(const Betweener& b, std::map<const Node*, XYVect>& known) {
+        uint8_t leftOK = known.contains(b.left) << 2;
+        uint8_t centerOK = known.contains(b.center) << 1;
+        uint8_t rightOK = known.contains(b.right) << 0;
+
+        switch (leftOK | centerOK | rightOK) {
+            case 0b111: return nullptr;
+            case 0b011: {
+                std::cout << "left unknown case\n";
+                XYVect delta_right_to_center = { known.at(b.center).x - known.at(b.right).x, known.at(b.center).y - known.at(b.right).y };
+                known[b.left] = XYVect { known.at(b.center).x + delta_right_to_center.x, known.at(b.center).y + delta_right_to_center.y };
+                return b.left;
+            }
+            case 0b101: {
+                std::cout << "center unknown case\n";
+                XYVect sum = { known.at(b.left).x + known.at(b.right).x, known.at(b.left).y + known.at(b.right).y };
+                if (sum.x % 2 == 1 || sum.y % 2 == 1) throw std::logic_error("lossy integer division.");
+                known[b.center] = XYVect { sum.x / 2, sum.y / 2 };
+                return b.center;
+            }
+            case 0b110: {
+                std::cout << "right unknown case\n";
+                XYVect delta_left_to_center = { known.at(b.center).x - known.at(b.left).x, known.at(b.center).y - known.at(b.left).y };
+                known[b.right] = XYVect { known.at(b.center).x + delta_left_to_center.x, known.at(b.center).y + delta_left_to_center.y };
+                return b.right;
             } 
+            default: return nullptr;
+        }
+    }
+
+    void BFS(std::map<const Node*, XYVect>& coords) const {
+        std::queue<const Node*> frontier;
+        
+        frontier.emplace(graph.at("ANCHOR"));
+        coords.emplace(graph.at("ANCHOR"), XYVect{0,0});
+        while (! frontier.empty()) {
+            std::set<const Node*> wave_2_candidates;
+            // wave 1: fill in with BFS as many relative coords as possible.
+            while (! frontier.empty()) {
+                const Node* current = frontier.front();
+                wave_2_candidates.emplace(current); // !!! don't forget! That was a scary bug!! Otherwise, only solved things are considered for wave 2. So betweeners added to the frontier are then just... not considered!
+                XYVect current_coords = coords.at(current);
+                frontier.pop();
+
+                for (auto& e : current->connections) {
+                    if (! coords.contains(e.to)) {
+                        XYVect result = { current_coords.x + e.cost.x, current_coords.y + e.cost.y };
+                        coords[e.to] = result;
+                        frontier.emplace(e.to);
+                        // std::cout << "solved relative: " << e.to->id << "\n";
+                        wave_2_candidates.emplace(e.to);
+                    }
+                }
+            }
+
+            // wave 2: Find unsolved betweener connections that might be solvable now.
+            for (auto* n : wave_2_candidates) {
+                for (auto& betweener : n->between_connections) {
+                    if (auto* solution = try_solve_betweener(betweener, coords)) {
+                        // std::cout << "solved betweener: " << solution->id << "\n";
+                        frontier.emplace(solution);
+                    }
+                }
+            }
         }
     }
 
     void v1() const override {
-        // thankfully there is only one shovel.
-        auto [x, y] = directions.at("SHOVEL")[0]->get_location(directions);
-        reportSolution(std::to_string(x) + "," + std::to_string(y));
+        std::map<const Node*, XYVect> coords;
+        BFS(coords);
+
+        XYVect answer = coords.at(graph.at("SHOVEL"));
+        std::string ans = std::to_string(answer.x) + "," + std::to_string(answer.y);
+
+        std::cout << coords.size() << "\n";
+        reportSolution(ans);
     }
 
     void v2() const override {
-        // I don't think a DP is really necessary here, just brute force all trivial points I guess.
-        std::map<std::string, std::pair<int,int>> coords;
-        std::set<std::string> unknown;
-        std::ranges::for_each(directions, [&](auto& kvp) {
-            try {
-                coords.emplace(kvp.first, Direction::get_location(kvp.second, directions));
-            } catch (std::out_of_range&) { // this should really be std::optional, this is awful stuff. too bad!
-                std::cout << "Caught out of range for " << kvp.first << ", not noted as a coordinate.\n";
-            }
-        });
+        std::map<const Node*, XYVect> coords;
+        BFS(coords);
 
-        auto graph = graph_blueprint;
-        // yes, my pointer shortcut hack now forces me to deal with them...
-        for (auto& [k, v] : graph) {
-            auto tmp = v.edges;
-            v.edges.clear();
-            for (auto& n : tmp) {
-                v.edges.emplace(&graph.at(n->id));
-            }
-        }
-        
-        for (auto& [k, v] : graph) {
-            if (coords.contains(k)) {
-                auto [x, y] = coords.at(k);
-                v.known = true;
-                v.x = x;
-                v.y = y;
-            }
-        }
-
-        std::queue<std::pair<Node*, Node*>> work;
-        std::map<Node*, Node*> seen;
-        auto* s = &graph.at("X");
-        work.emplace(s, nullptr);
-        seen.emplace(s, nullptr);
-
-        Node* first_known = nullptr;
-        while (! work.empty()) {
-            auto [c, parent] = work.front();
-            work.pop();
-            
-            if (c->known) {
-                first_known = c;
-                break;
-            }
-            
-            for (auto* con : c->edges) {
-                if (! seen.contains(con)) {
-                    seen.emplace(con, c);
-                    work.emplace(con, c);
-                }
-            }
-        }
-
-        std::cout << first_known->id << " - ";
-        Node* parent = seen.at(first_known);
-        while (parent) {
-            std::cout << parent->id << " - ";
-            parent = seen.at(parent);
-        }
-        std::cout << "\n";
-
-        {
-            auto [x,y] = coords.at("SHPVF");
-            std::cout << "SHPVF " << x << ", " << y << "\n";
-        }
-        {
-            auto [x,y] = coords.at("FMCTS");
-            std::cout << "FMCTS " << x << ", " << y << "\n";
-
-            coords.emplace("FWDKD", coords.at("FMCTS"));
-            auto& n = graph.at("FWDKD");
-            n.known = true;
-            auto [xx,yy] = coords.at("FWDKD");
-            n.x = xx;
-            n.y = yy;
+        // Is the remainder _really_ unsolvable?
+        for (auto [n, xy] : coords) {
+            std::cout << n->id << "\n";
         }
         
         reportSolution(0);
     }
 
     void parseBenchReset() override {
-        directions.clear();
+        graph.clear();
     }
 
     private:
-    DirMap directions;
-    std::map<std::string, Node> graph_blueprint;
+    Graph graph;
 };
 
 } // namespace
