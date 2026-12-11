@@ -218,6 +218,7 @@ CLASS_DEF(DAY) {
                 try_find_substitutions_center_known(b, known, subbed);
                 break;
             case 0b001: case 0b100:
+                try_find_substitutions_edge_known(b, known, subbed, bitmask);
                 break;
             default:
                 break;
@@ -230,8 +231,8 @@ CLASS_DEF(DAY) {
         // And  : left and right each have an arbitrary length chains
         // When : There exists some cycle such that left and right lead back to a betweener b' != b, 
         // Then : Substitution on the found betweener with the average of the left and rights relative coordinates.
-        std::vector<std::pair<XYVect, const Node*>> chains_on_the_left;
-        std::vector<std::pair<XYVect, const Node*>> chains_on_the_right;
+        std::vector<std::tuple<XYVect, const Node*, const Betweener*>> chains_on_the_left;
+        std::vector<std::tuple<XYVect, const Node*, const Betweener*>>chains_on_the_right;
         XYVect relative_value = {0,0};
 
         std::set<const Node*> seen;
@@ -242,29 +243,89 @@ CLASS_DEF(DAY) {
         for (auto& b1 : chains_on_the_left) {
 
             // todo: is there more we can do here?
-            if (known.contains(b1.second)) continue; // Prevents re-treading known spots. Also causes 'b.center' to be excluded, which is what we want.
+            if (known.contains(std::get<2>(b1)->center)) continue; // Prevents re-treading known spots. Also causes 'b.center' to be excluded, which is what we want.
 
             for (auto& b2 : chains_on_the_right) {
-                if (b1.second == b2.second) {
+                if (std::get<2>(b1)->center == std::get<2>(b2)->center) {
+                    auto& b1xy = std::get<0>(b1);
+                    auto& b2xy = std::get<0>(b2);
                     // std::cout << b1.second->id << " can be substituted!!\n";
                     XYVect base = { known.at(b.center) };
-                    XYVect sum { b1.first.x + b2.first.x, b1.first.y + b2.first.y };
+                    XYVect sum { b1xy.x + b2xy.x, b1xy.y + b2xy.y };
                     if (sum.x % 2 == 1 || sum.y % 2 == 1) throw std::logic_error("lossy integer division.");
                     XYVect new_coords { base.x + sum.x / 2, base.y + sum.y / 2 };
-                    known[b1.second] = new_coords;
-                    subbed.emplace_back(b1.second);
+                    known[std::get<2>(b1)->center] = new_coords;
+                    subbed.emplace_back(std::get<2>(b1)->center);
                 }
             }
         }
     }
 
-    static void walk_until_betweeners(const Node* point, std::vector<std::pair<XYVect, const Node*>>& out, std::set<const Node*>& seen, XYVect coords) {
+    static void try_find_substitutions_edge_known(const Betweener& b, std::map<const Node*, XYVect>& known, std::vector<const Node*>& subbed, uint8_t bitmask) {
+        // WTF is this, Eric?
+        // Given: 001 or 100 type structure on a betweener B
+        // And  : '0' side has some relative path p* leading to some betweener B'
+        // And  : B.center has some relative path p*' leading to some betweener B''
+        // When : B'.center == B''.center and B' is not known
+        // Then : end of B' not in p* = known_side - sum(p*) + 2 * sum(p*')
+
+        const Node* known_side;
+        const Node* unknown_side;
+        switch (bitmask) {
+            case 0b100:
+                known_side = b.left;
+                unknown_side = b.right;
+                break;
+            case 0b001:
+                known_side = b.right;
+                unknown_side = b.left;
+                break;
+            default: throw std::logic_error("Unexpected bitmask.");
+        }
+
+        std::vector<std::tuple<XYVect, const Node*, const Betweener*>> chains_on_the_edge;
+        std::vector<std::tuple<XYVect, const Node*, const Betweener*>> chains_on_the_center;
+        XYVect relative_value = {0,0};
+
+        std::set<const Node*> seen_edge;
+        walk_until_betweeners(unknown_side, chains_on_the_edge, seen_edge, relative_value);
+        std::set<const Node*> seen_center;
+        walk_until_betweeners(b.center, chains_on_the_center, seen_center, relative_value);
+
+        for (auto& b1 : chains_on_the_edge) {
+            for (auto& b2 : chains_on_the_center) {
+                if (std::get<2>(b1)->center == std::get<2>(b2)->center && std::get<2>(b2)->center == std::get<1>(b2)) {
+                    XYVect base = known.at(known_side);
+                    const Node* target;
+                    if (std::get<1>(b1) == std::get<2>(b1)->left) {
+                        target = std::get<2>(b1)->right;
+                    } else if (std::get<1>(b1) == std::get<2>(b1)->right) {
+                        target = std::get<2>(b1)->left;
+                    } else {
+                        throw std::logic_error("Should be OK to do nothing here but I want an error in case it happens to know about it.");
+                    }
+
+                    if (! known.contains(target)) {
+                        std::cout << "SOLVED EXTRA: " << target->id << "\n";
+                        XYVect delta_p = std::get<0>(b1);
+                        XYVect delta_p_prime = std::get<0>(b2);
+
+                        XYVect out = { base.x - delta_p.x + 2*delta_p_prime.x, base.y - delta_p.y + 2*delta_p_prime.y };
+                        known[target] = out;
+                        subbed.emplace_back(target);
+                    }
+                }
+            }
+        }
+    }
+    
+    static void walk_until_betweeners(const Node* point, std::vector<std::tuple<XYVect, const Node*, const Betweener*>>& out, std::set<const Node*>& seen, XYVect coords) {
         if (seen.contains(point)) return;
         
         seen.emplace(point);
         for (auto& b : point->between_connections) {
             // std::cout << "add betweener " << b.center->id << " w/ rel coords " << coords.x << ", " << coords.y << "\n";
-            out.emplace_back(coords, b.center); // can also emplace the origin point, this needs to be checked against by the client.
+            out.emplace_back(coords, point, &b); // can also emplace the origin point, this needs to be checked against by the client.
         }
 
         for (auto& e : point->connections) {
@@ -354,8 +415,11 @@ CLASS_DEF(DAY) {
 
         std::cout << *graph.at("FPR") << "\n";
         std::cout << coords.at(graph.at("NDMQ")).x << " , " << coords.at(graph.at("NDMQ")).y << "\n";
+
+        XYVect answer = coords.at(graph.at("X"));
+        std::string ans = std::to_string(answer.x) + "," + std::to_string(answer.y);
         
-        reportSolution(0);
+        reportSolution(ans);
     }
 
     void parseBenchReset() override {

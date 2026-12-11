@@ -5,3 +5,115 @@ there needs to be deduction stuff.
         So the unknown position is relative + relative' = known.
         
 * A 'between' can be calculated if two points out of three are known.
+
+
+
+
+
+
+
+NBHS is between BFMWSM and NQS
+NBHS is between FPR and BPTN
+NBHS is between BFMWSM and SHQ
+
+
+BPTN: 13017, 14082
+
+
+
+
+
+PHP is between X and FQKVDM
+FQKVDM is between QHTF and C
+QHTF is +151,-213 from TQMJ
+BFQJQK is between RRV and TQMJ
+RRV is -151,+213 from C
+
+
+
+RJS is -0,+142 from BFQJQK
+WDRR is +208,+127 from BFQJQK
+QHS is between SDPD and RJS
+
+
+
+
+
+
+
+
+
+
+TV is between KGGW and KCJ
+
+KGGW is between SP and RF
+SP is between VDSVK and NDMQ
+
+RF is -127,-111 from WKPF
+
+
+RC is +127,+111 from SP
+VSD is between RC and WKPF
+
+
+
+KGGW is 14067, 14055
+NDMQ is 14029, 13992
+
+
+A = 0,0
+
+A -- B -- C
+B -- C -- D
+
+D = 3,3
+
+then b and c are known.
+
+
+
+
+
+
+
+
+
+
+
+
+KPDK is between RFGBS and QQPTK
+KPDK is between RFGBS and TWSVHJ
+
+
+
+
+case: path to known center by ONE side.
+
+
+A -- B -- C
+
+A = ?, C = ?, B = 10,10
+
+D = A + 1,1
+E = D + 5,5
+F = B + 2,7
+X = ?
+E -- F -- X
+E -- B -- Y
+
+A = a,b
+E = 6,6 + a,b
+
+Y = B -6,6 -a,b
+
+
+Q = 10,10
+KP = x,y
+RF = x',y'
+
+RF' = x','y - 0,2
+!   = 12,10
+
+
+
+TODO: manual verification of KPDK , RFGBS betweeners.
