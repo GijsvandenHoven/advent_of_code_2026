@@ -173,41 +173,106 @@ CLASS_DEF(DAY) {
         }
     }
 
+    static uint8_t betweener_bitmask(const Betweener& b, std::map<const Node*, XYVect>& known) {
+        uint8_t leftOK = known.contains(b.left) << 2;
+        uint8_t centerOK = known.contains(b.center) << 1;
+        uint8_t rightOK = known.contains(b.right) << 0;
+
+        return leftOK | centerOK | rightOK;
+    }
+
     /**
      * A betweener can be solved if two out of three entries are known. If all three are known, obviously we have to do nothing.
      * Returns the node that was 'solved', or nullptr otherwise.
      */
     static const Node* try_solve_betweener(const Betweener& b, std::map<const Node*, XYVect>& known) {
-        uint8_t leftOK = known.contains(b.left) << 2;
-        uint8_t centerOK = known.contains(b.center) << 1;
-        uint8_t rightOK = known.contains(b.right) << 0;
+        uint8_t bitmask = betweener_bitmask(b, known);
 
-        switch (leftOK | centerOK | rightOK) {
+        switch (bitmask) {
             case 0b111: return nullptr;
             case 0b011: {
-                std::cout << "left unknown case\n";
                 XYVect delta_right_to_center = { known.at(b.center).x - known.at(b.right).x, known.at(b.center).y - known.at(b.right).y };
                 known[b.left] = XYVect { known.at(b.center).x + delta_right_to_center.x, known.at(b.center).y + delta_right_to_center.y };
                 return b.left;
             }
             case 0b101: {
-                std::cout << "center unknown case\n";
                 XYVect sum = { known.at(b.left).x + known.at(b.right).x, known.at(b.left).y + known.at(b.right).y };
                 if (sum.x % 2 == 1 || sum.y % 2 == 1) throw std::logic_error("lossy integer division.");
                 known[b.center] = XYVect { sum.x / 2, sum.y / 2 };
                 return b.center;
             }
             case 0b110: {
-                std::cout << "right unknown case\n";
                 XYVect delta_left_to_center = { known.at(b.center).x - known.at(b.left).x, known.at(b.center).y - known.at(b.left).y };
                 known[b.right] = XYVect { known.at(b.center).x + delta_left_to_center.x, known.at(b.center).y + delta_left_to_center.y };
                 return b.right;
-            } 
+            }
             default: return nullptr;
         }
     }
 
-    void BFS(std::map<const Node*, XYVect>& coords) const {
+    static void try_find_substitutions_with_betweener(const Betweener& b, std::map<const Node*, XYVect>& known, std::vector<const Node*>& subbed) {
+        uint8_t bitmask = betweener_bitmask(b, known);
+
+        switch (bitmask) {
+            case 0b010:
+                try_find_substitutions_center_known(b, known, subbed);
+                break;
+            case 0b001: case 0b100:
+                break;
+            default:
+                break;
+        }
+    }
+
+    static void try_find_substitutions_center_known(const Betweener& b, std::map<const Node*, XYVect>& known, std::vector<const Node*>& subbed) {
+        // WTF is this, Eric?
+        // Given: 010 type structure on a betweener b
+        // And  : left and right each have an arbitrary length chains
+        // When : There exists some cycle such that left and right lead back to a betweener b' != b, 
+        // Then : Substitution on the found betweener with the average of the left and rights relative coordinates.
+        std::vector<std::pair<XYVect, const Node*>> chains_on_the_left;
+        std::vector<std::pair<XYVect, const Node*>> chains_on_the_right;
+        XYVect relative_value = {0,0};
+
+        std::set<const Node*> seen;
+        walk_until_betweeners(b.left, chains_on_the_left, seen, relative_value);
+        seen.clear();
+        walk_until_betweeners(b.right, chains_on_the_right, seen, relative_value);
+
+        for (auto& b1 : chains_on_the_left) {
+
+            // todo: is there more we can do here?
+            if (known.contains(b1.second)) continue; // Prevents re-treading known spots. Also causes 'b.center' to be excluded, which is what we want.
+
+            for (auto& b2 : chains_on_the_right) {
+                if (b1.second == b2.second) {
+                    // std::cout << b1.second->id << " can be substituted!!\n";
+                    XYVect base = { known.at(b.center) };
+                    XYVect sum { b1.first.x + b2.first.x, b1.first.y + b2.first.y };
+                    if (sum.x % 2 == 1 || sum.y % 2 == 1) throw std::logic_error("lossy integer division.");
+                    XYVect new_coords { base.x + sum.x / 2, base.y + sum.y / 2 };
+                    known[b1.second] = new_coords;
+                    subbed.emplace_back(b1.second);
+                }
+            }
+        }
+    }
+
+    static void walk_until_betweeners(const Node* point, std::vector<std::pair<XYVect, const Node*>>& out, std::set<const Node*>& seen, XYVect coords) {
+        if (seen.contains(point)) return;
+        
+        seen.emplace(point);
+        for (auto& b : point->between_connections) {
+            // std::cout << "add betweener " << b.center->id << " w/ rel coords " << coords.x << ", " << coords.y << "\n";
+            out.emplace_back(coords, b.center); // can also emplace the origin point, this needs to be checked against by the client.
+        }
+
+        for (auto& e : point->connections) {
+            walk_until_betweeners(e.to, out, seen, XYVect{coords.x + e.cost.x, coords.y + e.cost.y});
+        }
+    }
+    
+    void BFS(std::map<const Node*, XYVect>& coords, bool simple_mode = true) const {
         std::queue<const Node*> frontier;
         
         frontier.emplace(graph.at("ANCHOR"));
@@ -241,6 +306,20 @@ CLASS_DEF(DAY) {
                     }
                 }
             }
+
+            if (simple_mode) continue;
+
+            // Wave 3: evil ass substitutions
+            for (auto* n : wave_2_candidates) {
+                for (auto& betweener : n->between_connections) {
+                    std::vector<const Node*> substitutions;
+                    try_find_substitutions_with_betweener(betweener, coords, substitutions);
+                    for (auto* p : substitutions) {
+                        frontier.emplace(p);
+                        std::cout << "performed sub " << p->id << " and placed " << coords.at(p).x << ", " << coords.at(p).y << "\n";
+                    }
+                }
+            }
         }
     }
 
@@ -251,18 +330,30 @@ CLASS_DEF(DAY) {
         XYVect answer = coords.at(graph.at("SHOVEL"));
         std::string ans = std::to_string(answer.x) + "," + std::to_string(answer.y);
 
-        std::cout << coords.size() << "\n";
         reportSolution(ans);
     }
 
     void v2() const override {
         std::map<const Node*, XYVect> coords;
-        BFS(coords);
+        BFS(coords, false);
 
         // Is the remainder _really_ unsolvable?
         for (auto [n, xy] : coords) {
             std::cout << n->id << "\n";
+            for (auto& e : n->connections) {
+                if (! coords.contains(e.to)) {
+                    std::cout << "UNSOLVED: " << e.to->id << "\n";
+                }
+            }
+            for (auto& b : n->between_connections) {
+                std::cout << n->id << ":" << coords.contains(b.left) << coords.contains(b.center) << coords.contains(b.right) << "\n";
+            }
         }
+
+        std::cout << coords.size() << "/" << graph.size() << "\n";
+
+        std::cout << *graph.at("FPR") << "\n";
+        std::cout << coords.at(graph.at("NDMQ")).x << " , " << coords.at(graph.at("NDMQ")).y << "\n";
         
         reportSolution(0);
     }
