@@ -76,12 +76,12 @@ CLASS_DEF(DAY) {
         return (N*(N+1)) / 2LL;
     }
 
-    int64_t what_step_is_position(int64_t pos) const {
-        // The growth of the string is a pyramid, with an offset for the seed size.
-        const auto seedsize = static_cast<int64_t>(seed.size());
-        if (pos < seed.size()) return 0; // This should not be possible though.
-
-        int64_t in_growth_sequence = pos - seedsize;
+    static int64_t what_is_origin(int64_t relative_i, int64_t offset, int64_t step_N) { // stll assumes pyramid origin, so negative numbers can be returned.
+        int64_t i = step_N - 1;
+        return i + relative_i - offset;
+    }
+    
+    static int64_t what_step_is_position(int64_t pos) {
         // find N such that (N+1) > in_grow_sequence for the following function: (X+1)*X / 2.  (Pyramid)
         // Then P(N) <= in_grow_sequence.
         // nchars = igs + 1...
@@ -95,24 +95,25 @@ CLASS_DEF(DAY) {
         // We want to know that, because the next layer is what WE are in. So we should ask it for our number of chars - 1
         // This cancels out the conversion of index to n_chars, so we can ask it with index instead.
         // Lastly, add 1 to go to the step number this was produced from.
-        auto N = 1 + static_cast<int64_t>((std::sqrt(8 * in_growth_sequence + 1) - 1) / 2);
+        auto N = 1 + static_cast<int64_t>((std::sqrt(8 * pos + 1) - 1) / 2);
         
         std::cout << "heuristic says " << N << ", because: ";
         auto bigp = pyra_size(N);
         auto smallp = pyra_size(N-1);
-        if (in_growth_sequence >= bigp) {
+        if (pos >= bigp) {
             throw std::logic_error("Heuristic cooked, N too small.");
         }
-        if (in_growth_sequence < smallp) {
+        if (pos < smallp) {
             throw std::logic_error("Heuristc cooked, N too big.");
         }
-        std::cout << (smallp-1) << " < " << in_growth_sequence << " < " << bigp << "\n";
+        std::cout << (smallp-1) << " < " << pos << " < " << bigp << "\n";
         
         return N;
     }
 
     char solve_for_char(int64_t position, std::map<int64_t, char>& known) const {
-        if (position < seed.size()) {
+        auto offset = static_cast<int64_t>(seed.size());
+        if (position < offset) {
             return seed.at(position);
         }
 
@@ -120,16 +121,20 @@ CLASS_DEF(DAY) {
             return known.at(position);
         }
         // Need to know where the character came from, then solve for that position.
+        int64_t in_growth_sequence = position - offset;
 
         // What step is this position?
-        int64_t step_N = what_step_is_position(position);
+        int64_t step_N = what_step_is_position(in_growth_sequence);
         if (step_N <= 0) throw std::logic_error("step N should be positive.");
         // What is the offset within this step?
-        // todo
+        int64_t pyra_size_before_step = pyra_size(step_N - 1);
+        int64_t prev_i_in_step = step_N - (in_growth_sequence - pyra_size_before_step + 1);
+        // std::cout << "your I is: " << prev_i_in_step << "\n";
         // Where must this character come from?
+        int64_t abs_prev_i = what_is_origin(prev_i_in_step, offset, step_N);
         // Solve for that char.
 
-        int64_t previous_position = 0;
+        int64_t previous_position = abs_prev_i + offset; // remember offset, or you overcorrect on each recursion.
         char result = solve_for_char(previous_position, known);
         known.emplace(position, result);
         return result;
@@ -144,27 +149,11 @@ CLASS_DEF(DAY) {
             // What is the index in the string of this character?
             int64_t this_char_p = position + i - 1;
             char ans = solve_for_char(this_char_p, known);
-            solution +=ans;
+            solution += ans;
         }
-
-        
-        //
-        // // function mapping to step is a pyramid: 1,3,6,10,... N*(N+1)/2
-        // // find N so that N*N+1/2 > position.
-        // constexpr int64_t layers_before_answer = 14142135;
-        // constexpr int64_t chars_before_my_step = layers_before_answer * (layers_before_answer+1) / 2;
-        // static_assert((layers_before_answer * (layers_before_answer+1)) / 2 < security);
-        // static_assert((layers_before_answer+1) * (layers_before_answer+2) / 2 > security + 1568 + 16); // hardcoded numbers based on puzzle input.
-        //
-        // int64_t real_offset = chars_before_my_step + static_cast<int64_t>(seed.size());
-        // int64_t pass_beginning_in_step = (position - real_offset) - 1;
-        //
-        // // Walk backwards only through the 'arrows' of the example instead of brute force.
-        // // The recursion needs to be able to handle splitting up across multiple steps.
-
         
         
-        reportSolution(0);
+        reportSolution(solution);
     }
 
     void parseBenchReset() override {
@@ -175,7 +164,7 @@ CLASS_DEF(DAY) {
     std::string seed;
     int pass_start = 0;
     int pass_len = 0;
-    static constexpr int64_t security = 0; //100'000'000'000'000;
+    static constexpr int64_t security = 100'000'000'000'000;
 };
 
 } // namespace
