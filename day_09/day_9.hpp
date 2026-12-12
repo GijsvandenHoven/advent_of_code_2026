@@ -11,6 +11,11 @@
 
 NAMESPACE_DEF(DAY) {
 
+enum class TileType;
+    
+using CoordSet = std::set<std::pair<int,int>>;
+using MetaPiece = std::map<std::pair<int,int>, TileType>; // locally valid solution meaning: at coordinate, use tiletype.
+    
 enum class TileType {
     V = 0,
     H,
@@ -21,6 +26,23 @@ enum class TileType {
     L,
     J
 };
+
+inline std::ostream& operator<<(std::ostream& os, const TileType t) {
+    switch (t) {
+        case TileType::V: os << "|"; break;
+        case TileType::H: os << "-"; break;
+        case TileType::F: os << "F"; break;
+        case TileType::S: os << "7"; break;
+        case TileType::L: os << "L"; break;
+        case TileType::J: os << "J"; break;
+        case TileType::O: os << "#"; break;
+        case TileType::B: os << "."; break;
+
+        default: throw std::logic_error("corrupted enum.");
+    }
+
+    return os;
+}
     
 struct Tile {
     TileType t;
@@ -39,18 +61,7 @@ struct Tile {
     }
 
     friend std::ostream& operator<<(std::ostream& os, const Tile& _) {
-        switch (_.t) {
-            case TileType::V: os << "|"; break;
-            case TileType::H: os << "-"; break;
-            case TileType::F: os << "F"; break;
-            case TileType::S: os << "7"; break;
-            case TileType::L: os << "L"; break;
-            case TileType::J: os << "J"; break;
-            case TileType::O: os << "#"; break;
-            case TileType::B: os << "."; break;
-
-            default: throw std::logic_error("corrupted enum.");
-        }
+        os << _.t;
         return os;
     }
 };
@@ -196,49 +207,83 @@ struct Grid {
         return can_fill_in;
     }
 
-    bool backtrack_solve(const std::vector<std::pair<Tile*, std::pair<int,int>>>& targets, int index) const {
-        if (index >= targets.size()) return is_grid_legal();
-        
-        auto [t, coords] = targets.at(index);
-        for (auto& possible : possible_in_spot(coords.first, coords.second)) {
-            // fill in the tile.
-            t->t = possible;
-
-            if (backtrack_solve(targets, index+1)) {
-                return true;
-            }
-            
-            // rollback.
-            t->t = TileType::B;
+    void backtrack_solve(const CoordSet::iterator point, const CoordSet::iterator end, MetaPiece& WIP, std::vector<MetaPiece>& out) {
+        if (point == end) {
+            out.emplace_back(WIP);
+            return;
         }
 
-        return false;
+        auto [x, y] = *point;
+        auto& t = get_t(x,y);
+        if (t.t != TileType::B) { // can't change what's here. Keep going.
+            auto copy = point;
+            ++copy;
+            backtrack_solve(copy, end, WIP, out);
+            return;
+        }
+        
+        for (auto& possible : possible_in_spot(x, y)) {
+
+            t.t = possible;
+            WIP.emplace(*point, possible);
+
+            auto copy = point;
+            ++copy;
+            backtrack_solve(copy, end, WIP, out);
+
+            t.t = TileType::B;
+            WIP.erase(*point);
+        }
     }
 
+    void create_cluster(CoordSet& out, std::pair<int,int> start) {
+        if (! out.contains(start)) {
+            // add self, queue up adding neighbours.
+            out.emplace(start); // yes, do this first, so that the cluster includes the non-dot neighbours for later validity checking.
+            if (get_t(start.first, start.second).t == TileType::B) {
+                create_cluster(out, { start.first, start.second+1 });
+                create_cluster(out, { start.first, start.second-1 });
+                create_cluster(out, { start.first+1, start.second });
+                create_cluster(out, { start.first-1, start.second });
+            }
+        }
+    }
+
+    void find_metapieces_for_cluster(std::vector<MetaPiece>& out, CoordSet& cluster) {
+        MetaPiece M;
+        backtrack_solve(cluster.begin(), cluster.end(), M, out);
+    }
+    
     void fill_in_brute_force() {
-        // gather all the '.'.
-        std::vector<std::pair<Tile*, std::pair<int,int>>> broken;
+        // gather all the clusters of dots in need of solving.
+        std::vector<CoordSet> coords;
+        CoordSet assigned_to_cluster;
+
         for (size_t y = 0; y < H; ++y) {
             for (size_t x = 0; x < W; ++x) {
-                auto& t = get_t(static_cast<int>(x),static_cast<int>(y));
-                if (t.t == TileType::B) {
-                    broken.emplace_back(&t, std::make_pair(x, y));
+                auto coord = std::make_pair<int,int>(x, y);
+                auto& T = get_t(coord.first, coord.second);
+                if (T.t == TileType::B && ! assigned_to_cluster.contains(coord)) { // this has to become part of a cluster now.
+                    std::cout << "add a cluster\n";
+                    CoordSet cluster;
+                    create_cluster(cluster, coord);
+                    assigned_to_cluster.insert(cluster.begin(), cluster.end());
+                    coords.emplace_back(std::move(cluster));
                 }
             }
         }
 
-        bool solved = backtrack_solve(broken, 0);
-        if (!solved) throw std::logic_error("Couldn't solve.");
-        // An optimisation is possible, to only solve by brute force 'islands' of dots, since loose islands have no relation.
-        // But the below performance test indicates the extra implementation seems unecessary. It completes quickly.
-        // how much brute forcing? well, permutations are broken.size() * options. Time estimate is this times 'is_grid_legal()'.
-        // std::cout << "broken = " << broken.size() << "\n";
-        // int sim = broken.size() * 6;
-        // std::cout << "goal = " << sim << "\n";
-        // for (int i = 0; i < sim; ++i) {
-        //     if (i % 10'000 == 0) std::cout << i << "\n";
-        //     is_grid_legal();
-        // }
+        
+        std::map<int, std::vector<MetaPiece>> metapieces; // locally valid solutions to the puzzle, mapped by index in coordsets.
+        for (auto& set : coords) {
+            std::vector<MetaPiece> local_solutions;
+            find_metapieces_for_cluster(local_solutions, set);
+            for (auto& sol : local_solutions) {
+                // try to disqualify the metasolution.
+                std::cout << ".";
+            }
+            std::cout << "\n";
+        }
     }
 
     [[nodiscard]] bool is_tile_legal(int x, int y) const {
@@ -265,13 +310,7 @@ struct Grid {
             }
         }
 
-        // furthermore, it must be one big loop. Smaller isolated loops are not acceptable!
-        // std::cout << "try...\n" << *this << "\n";
-        return is_closed_loop();
-    }
-
-    [[nodiscard]] bool is_closed_loop() const {
-        return false;
+        return true;
     }
 
     friend std::ostream& operator<<(std::ostream& os, const Grid& g) {
