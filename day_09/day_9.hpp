@@ -117,14 +117,7 @@ struct Grid {
         return gained;
     }
 
-    std::set<TileType> possible_in_spot(int x, int y) {
-        
-    }
-
-    bool try_fill_in_tile(int x, int y) {
-        Tile& self = get_t(x, y);
-        if (self.t != TileType::B) return false;
-
+    [[nodiscard]] std::set<TileType> possible_in_spot(int x, int y) const {
         // inspect neighbors: two adjacent connectors pointing into self, or a corner _not_ connecting to self.
         TileType up = get_t(x, y-1).t;
         TileType down = get_t(x, y+1).t;
@@ -186,12 +179,99 @@ struct Grid {
                 break;
         }
 
+        return possible;
+    }
+
+    bool try_fill_in_tile(int x, int y) {
+        Tile& self = get_t(x, y);
+        if (self.t != TileType::B) return false;
+
+        auto possible = possible_in_spot(x, y);
+
         const bool can_fill_in = possible.size() == 1;
         if (can_fill_in) {
             self.t = *possible.begin();
         }
 
         return can_fill_in;
+    }
+
+    bool backtrack_solve(const std::vector<std::pair<Tile*, std::pair<int,int>>>& targets, int index) const {
+        if (index >= targets.size()) return is_grid_legal();
+        
+        auto [t, coords] = targets.at(index);
+        for (auto& possible : possible_in_spot(coords.first, coords.second)) {
+            // fill in the tile.
+            t->t = possible;
+
+            if (backtrack_solve(targets, index+1)) {
+                return true;
+            }
+            
+            // rollback.
+            t->t = TileType::B;
+        }
+
+        return false;
+    }
+
+    void fill_in_brute_force() {
+        // gather all the '.'.
+        std::vector<std::pair<Tile*, std::pair<int,int>>> broken;
+        for (size_t y = 0; y < H; ++y) {
+            for (size_t x = 0; x < W; ++x) {
+                auto& t = get_t(static_cast<int>(x),static_cast<int>(y));
+                if (t.t == TileType::B) {
+                    broken.emplace_back(&t, std::make_pair(x, y));
+                }
+            }
+        }
+
+        bool solved = backtrack_solve(broken, 0);
+        if (!solved) throw std::logic_error("Couldn't solve.");
+        // An optimisation is possible, to only solve by brute force 'islands' of dots, since loose islands have no relation.
+        // But the below performance test indicates the extra implementation seems unecessary. It completes quickly.
+        // how much brute forcing? well, permutations are broken.size() * options. Time estimate is this times 'is_grid_legal()'.
+        // std::cout << "broken = " << broken.size() << "\n";
+        // int sim = broken.size() * 6;
+        // std::cout << "goal = " << sim << "\n";
+        // for (int i = 0; i < sim; ++i) {
+        //     if (i % 10'000 == 0) std::cout << i << "\n";
+        //     is_grid_legal();
+        // }
+    }
+
+    [[nodiscard]] bool is_tile_legal(int x, int y) const {
+        const Tile& self = get_t(x, y);
+        if (self.t == TileType::B) return false;
+        if (self.t == TileType::O) return true;
+
+        auto possible = possible_in_spot(x, y);
+
+        const bool is_only_one = possible.size() == 1;
+        bool is_equal = false;
+        if (is_only_one) {
+            is_equal = self.t == *possible.begin();
+        } 
+
+        return is_only_one && is_equal;
+    }
+
+    [[nodiscard]] bool is_grid_legal() const {
+        bool legal = true;
+        for (size_t y = 0; y < H; ++y) {
+            for (size_t x = 0; x < W; ++x) {
+                legal = legal && is_tile_legal(static_cast<int>(x),static_cast<int>(y));
+            }
+        }
+
+        // furthermore, it must be one big loop. Smaller isolated loops are not acceptable!
+        // std::cout << "try...\n" << *this << "\n";
+        return is_closed_loop();
+    }
+
+    [[nodiscard]] bool is_closed_loop() const {
+        return false;
     }
 
     friend std::ostream& operator<<(std::ostream& os, const Grid& g) {
@@ -259,9 +339,12 @@ CLASS_DEF(DAY) {
                 x ++;
             }
         }
-        std::cout << x << "\n";
+
+        // now do recursive backtracking.
+        g_copy.fill_in_brute_force();
+        std::cout << g_copy << "\n";
         
-        reportSolution(0);
+        reportSolution(g_copy.cost());
     }
 
     void parseBenchReset() override {
