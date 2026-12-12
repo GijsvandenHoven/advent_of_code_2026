@@ -71,113 +71,29 @@ CLASS_DEF(DAY) {
         
         reportSolution(out);
     }
-
-    static auto has_repeat(auto start, const auto end, int size) {
-        auto beginning = start;
-        std::vector<char> target;
-        for (int i = 0; i < size; ++i) {
-            target.emplace_back(*start);
-            ++start;
-        }
-
-        // std::cout <<"repeat check\n";
-        // std::ranges::for_each(target, [](char d){ std::cout << d; });
-        // std::cout << "\n";
-        
-
-        auto start_of_match = start;
-        int at = 0;
-        while (start < end) {
-            if (*start == target.at(at)) {
-                ++at;
-            } else {
-                start = start - at; // rewind this match. Upcoming increment puts me one past.
-                start_of_match = start;
-                at = 0;
-            }
-            if (target.size() == at) {
-                auto distance = std::distance(beginning, start_of_match);
-                std::cout << "There is a match " << distance << " from the start\n";
-                return std::make_pair(start_of_match, distance);
-            }
-            ++start;
-        }
-
-        return std::make_pair(end, 0L);
-    }
-
-    static bool is_data_eq(const std::string& substr, auto a, auto b) {
-        for (int i = 0; i < substr.length(); ++i) {
-            if (*(a+i) != *(b+i)) {
-                return false;
-            }
-        }
-        return true;
-    }
     
     void v2() const override {
-        std::vector<char> data (seed.size());
-        std::ranges::copy(seed, data.begin());
+        // What step and offset are we actually in?
+        int64_t position = security + pass_start;
 
-        // constants chosen based on vibes.
-        constexpr int increment = 100'000;
-        bool repeat_found = false;
-        int repeat_size_wanted = 500;
-        int step_size = 1;
-        int first_rep_start;
-        int first_rep_rep;
-        while (!repeat_found) {
-            auto goal = data.size() + increment;
-            step_size = fill(data, static_cast<int>(goal), step_size);
+        // function mapping to step is a pyramid: 1,3,6,10,... N*(N+1)/2
+        // find N so that N*N+1/2 > position.
+        constexpr int64_t layers_before_answer = 14142135;
+        constexpr int64_t chars_before_my_step = layers_before_answer * (layers_before_answer+1) / 2;
+        static_assert((layers_before_answer * (layers_before_answer+1)) / 2 < security);
+        static_assert((layers_before_answer+1) * (layers_before_answer+2) / 2 > security + 1568 + 16); // hardcoded numbers based on puzzle input.
 
-            auto iter_at_start = data.begin()+static_cast<int>(data.size())-increment;
-            auto [iter_at_repeat, _] = has_repeat(iter_at_start, data.end(), repeat_size_wanted);
-            repeat_found = data.end() != iter_at_repeat;
-            
-            first_rep_start = std::distance(data.begin(), iter_at_start);
-            first_rep_rep = std::distance(data.begin(), iter_at_repeat);
-        }
+        int64_t real_offset = chars_before_my_step + static_cast<int64_t>(seed.size());
+        int64_t pass_beginning_in_step = (position - real_offset) - 1; // todo: keep a close eye on this -1, this is bug fuel.
 
-         std::cout << "repeating?\n";
-        for (int i = 0; i < repeat_size_wanted; ++i) { std::cout << data[first_rep_start+i]; } std::cout << "\n";
-        for (int i = 0; i < repeat_size_wanted; ++i) { std::cout << data[first_rep_rep+i]; } std::cout << "\n";
+        // Walk backwards only through the 'arrows' of the example instead of brute force.
+        // The recursion needs to be able to handle splitting up across multiple steps.
 
-        std::string repeatlet;
-        for (int i = 0; i < pass_len; ++i) {
-            repeatlet += data.at(i+first_rep_start);
-        }
-
-        std::ranges::for_each(data, [](char d){ std::cout << d; });
-        std::cout << "\n";;
-
-        std::cout << "repeatlet: " << repeatlet << "\n";
-        auto start = data.begin() + first_rep_start;
-        int n = 777;
-        while (true) {
-            // auto iter_and_dist = has_repeat(start, data.end(), pass_len);
-            // start = iter_and_dist.first + iter_and_dist.second;
-            // theorem: these are 777+n apart
-            bool ok = is_data_eq(repeatlet, start, start+n);
-
-            if (!ok) throw std::logic_error("NOK at " + std::to_string(n));
-            
-            n += 1;
-            start = start + n;
-        }
+        // Build a base case table to look up from.
+        std::vector<char> lookup;
+        fill(lookup, 1'000'000, 1);
         
-        //int goal = data.size() + 5'000'000;
-        //step_size = fill(data, goal, step_size);
-        
-        std::string out;
-        out.resize(pass_len);
-        start = data.begin() + pass_start - 1;
-        std::ranges::copy(start, start + pass_len, out.begin());
-
-        std::ranges::for_each(data, [](char d){ std::cout << d; });
-        std::cout << "\n";;
-        std::cout << data.size() << "\n";
-        
-        reportSolution(out);
+        reportSolution(pass_beginning_in_step);
     }
 
     void parseBenchReset() override {
@@ -188,7 +104,7 @@ CLASS_DEF(DAY) {
     std::string seed;
     int pass_start = 0;
     int pass_len = 0;
-    int64_t security = 100'000'000'000'000;
+    static constexpr int64_t security = 100'000'000'000'000;
 };
 
 } // namespace
