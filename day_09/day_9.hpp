@@ -309,7 +309,7 @@ struct Grid {
         return filled;
     }
 
-    void eliminate_illegal_options(MetaPiece& opts, int x, int y) {
+    void eliminate_illegal_options(MetaPiece& opts, int x, int y) { // if this was extended to use a walker, it would do a lot better.
         const Tile& left = get_t(x-1, y);
         const Tile& left_d = get_t(x-1, y+1);
         const Tile& left_u = get_t(x-1, y-1);
@@ -384,7 +384,7 @@ struct Grid {
         std::cout << " goal is " << all_opts.size() << "\n";
 
         // todo: to aid in solving, implement a function that prints the path from a given coordinate w/ walker.
-        //human_assistance_print_from_coord(133, 137);
+        human_assistance_print_from_coord(129, 134);
 
         // walker_brute_force(all_opts, w, seen);
     }
@@ -475,7 +475,8 @@ struct Grid {
 
     [[nodiscard]] bool is_tile_legal(int x, int y, bool permit_dot_neighbors = false) const {
         const Tile& self = get_t(x, y);
-        if (self.t == TileType::B) return false;
+        std::cout << "\tl? " << self << "\n";
+        if (self.t == TileType::B) return permit_dot_neighbors;
         if (self.t == TileType::O) return true;
 
         auto possible = possible_in_spot(x, y);
@@ -493,15 +494,15 @@ struct Grid {
         return is_only_one && is_equal;
     }
 
-    [[nodiscard]] bool is_grid_legal() const {
+    [[nodiscard]] bool is_grid_legal(bool allow_incomplete) const {
         bool legal = true;
         for (size_t y = 0; y < H; ++y) {
             for (size_t x = 0; x < W; ++x) {
-                legal = legal && is_tile_legal(static_cast<int>(x),static_cast<int>(y));
+                legal = legal && is_tile_legal(static_cast<int>(x),static_cast<int>(y), allow_incomplete);;
             }
         }
 
-        return true;
+        return legal;
     }
 
     friend std::ostream& operator<<(std::ostream& os, const Grid& g) {
@@ -576,9 +577,11 @@ CLASS_DEF(DAY) {
             }
         }
         
-        std::cout << g_copy << "\n";
+        // std::cout << g_copy << "\n";
         //
         // std::cout << x << "\n";
+
+        if (! g_copy.is_grid_legal(true)) throw std::logic_error("bro..");
         
         reportSolution(g_copy.cost());
     }
