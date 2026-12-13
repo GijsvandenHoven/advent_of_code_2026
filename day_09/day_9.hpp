@@ -349,7 +349,84 @@ struct Grid {
         }
     }
 
-    [[nodiscard]] bool is_tile_legal(int x, int y) const {
+    struct Walker {
+        std::pair<int,int> pos{};
+        std::pair<int,int> prev{};
+
+        [[nodiscard]] Walker next(TileType t) const {
+            std::array<std::pair<int,int>, 2> opts;
+            switch (t) {
+                default: throw std::logic_error("Walker does't know what to do.");
+                case TileType::F: opts.at(0) = {pos.first + 1, pos.second}; opts.at(1) = {pos.first, pos.second + 1}; break;
+                case TileType::J: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first, pos.second - 1}; break;
+                case TileType::L: opts.at(0) = {pos.first + 1, pos.second}; opts.at(1) = {pos.first, pos.second - 1}; break;
+                case TileType::S: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first, pos.second + 1}; break;
+                case TileType::H: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first + 1, pos.second}; break;
+                case TileType::V: opts.at(0) = {pos.first, pos.second - 1}; opts.at(1) = {pos.first, pos.second + 1}; break;
+            }
+
+            if (opts.at(0) == prev) {
+                return Walker{opts.at(1), pos};
+            } else {
+                return Walker(opts.at(0), pos);
+            }
+        }
+    };
+
+    void fill_in_brute_force() {
+        MetaPiece all_opts;
+        std::vector<CoordSet> coords;
+        get_metapiece(all_opts, coords);
+        // int count_to_fill_in = static_cast<int>(all_opts.size());
+        Walker w = {std::make_pair(0,0), std::make_pair(0,0)};
+        CoordSet seen;
+
+        std::cout << " goal is " << all_opts.size() << "\n";
+
+        walker_brute_force(all_opts, w, seen);
+    }
+
+    bool walker_brute_force(const MetaPiece& opts, const Walker w, CoordSet& seen, int solved = 0) {
+        // std::cout << "Try_walk: " << w.pos.first << " , " << w.pos.second << "\n";
+        // std::cout << "SEEN DUMP:\n";
+        // for (auto& s : seen) std::cout << s.first << ", " << s.second << "; ";
+        // std::cout << "\n";
+        // std::cout << *this << "\n";
+        if (solved > 800) {
+            std::cout << solved << "\n";
+        }
+        if (seen.contains(w.pos)) { // We made a cycle! unless we've filled in all the dots, that's a problem.
+            return solved == opts.size();
+        }
+        
+        seen.emplace(w.pos);
+        auto& tile = get_t(w.pos.first, w.pos.second);
+
+        
+        auto w_n = w.next(tile.t);
+        auto& tile_n = get_t(w_n.pos.first, w_n.pos.second);
+        if (tile_n.t != TileType::B) {
+            if (walker_brute_force(opts, w_n, seen, solved)) { // only thing to try is to just... walk this tile then.
+                return true;
+            }
+        } else {
+            for (auto& opt : opts.at({w_n.pos.first, w_n.pos.second})) {
+                tile_n.t = opt;
+                if (is_tile_legal(w_n.pos.first, w_n.pos.second, true)) {
+                    int n_solved = solved + 1;
+                    if (walker_brute_force(opts, w_n, seen, n_solved)) {
+                        return true;
+                    }
+                }
+                tile_n.t = TileType::B;
+            }
+        }
+        
+        seen.erase(w.pos);
+        return false;
+    }
+
+    [[nodiscard]] bool is_tile_legal(int x, int y, bool permit_dot_neighbors = false) const {
         const Tile& self = get_t(x, y);
         if (self.t == TileType::B) return false;
         if (self.t == TileType::O) return true;
@@ -358,6 +435,10 @@ struct Grid {
 
         const bool is_only_one = possible.size() == 1;
         bool is_equal = false;
+        if (permit_dot_neighbors) {
+            return possible.contains(self.t);
+        }
+        
         if (is_only_one) {
             is_equal = self.t == *possible.begin();
         } 
@@ -435,18 +516,21 @@ CLASS_DEF(DAY) {
         Grid g_copy = g;
         deduce_all(g_copy);
 
+        // now do more compilcated deductions.
+        while (g_copy.fill_in_deduction() ) { /*nothing*/ }
+
+        // Now deploy a walker to fill it in with every possible option...
+        g_copy.fill_in_brute_force();
+        
         int x = 0;
         for (auto& t : g.data) {
             if (t.t == TileType::B) {
                 x ++;
             }
         }
-
-        // now do more compilcated deductions.
-        while (g_copy.fill_in_deduction() ) { /*nothing*/ }
-
-        // Now deploy a walker to fill it in with every possible option...
+        
         std::cout << g_copy << "\n";
+        
         std::cout << x << "\n";
         
         reportSolution(g_copy.cost());
