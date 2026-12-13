@@ -383,18 +383,43 @@ struct Grid {
 
         std::cout << " goal is " << all_opts.size() << "\n";
 
-        walker_brute_force(all_opts, w, seen);
+        // todo: to aid in solving, implement a function that prints the path from a given coordinate w/ walker.
+        human_assistance_print_from_coord(127, 4);
+
+        // walker_brute_force(all_opts, w, seen);
+    }
+
+    void human_assistance_print_from_coord(int x, int y) {
+        const Tile& left = get_t(x-1, y);
+        const Tile& right = get_t(x+1, y);
+        const Tile& up = get_t(x, y-1);
+        const Tile& down = get_t(x, y+1);
+        const Tile& self = get_t(x,y);
+
+        if (self.t != TileType::B) throw std::logic_error("You screwed up the input.");
+        CoordSet seen;
+        seen.emplace(x,y);
+
+        Walker w {{x,y}, {x,y}};
+        if (left.t == TileType::H || left.t == TileType::F || left.t == TileType::L) {
+            w.pos = {x-1, y};
+        } else if (right.t == TileType::H || right.t == TileType::J || right.t == TileType::S) {
+            w.pos = {x+1, y};
+        } else if (up.t == TileType::V || up.t == TileType::F || up.t == TileType::S) {
+            w.pos = {x, y-1};
+        } else if (down.t == TileType::V || down.t == TileType::J || down.t == TileType::L) {
+            w.pos = {x, y+1};
+        } else throw std::logic_error("Nope.");
+
+        while ((! seen.contains({w.pos})) && get_t(w.pos.first, w.pos.second).t != TileType::B) {
+            seen.emplace(w.pos);
+            w = w.next(get_t(w.pos.first, w.pos.second).t);
+        }
+
+        std::cout << x << ", " << y << " - " << w.pos.first << ", " << w.pos.second << "\n";
     }
 
     bool walker_brute_force(const MetaPiece& opts, const Walker w, CoordSet& seen, int solved = 0) {
-        // std::cout << "Try_walk: " << w.pos.first << " , " << w.pos.second << "\n";
-        // std::cout << "SEEN DUMP:\n";
-        // for (auto& s : seen) std::cout << s.first << ", " << s.second << "; ";
-        // std::cout << "\n";
-        // std::cout << *this << "\n";
-        if (solved > 800) {
-            std::cout << solved << "\n";
-        }
         if (seen.contains(w.pos)) { // We made a cycle! unless we've filled in all the dots, that's a problem.
             return solved == opts.size();
         }
@@ -490,7 +515,7 @@ CLASS_DEF(DAY) {
                 case '\n': raw.emplace_back(); break;
                 case EOF: break;
 
-                default: throw std::logic_error("corrupted input.");
+                default: throw std::logic_error("corrupted input." + std::to_string(i));
             }
         }
 
@@ -529,9 +554,9 @@ CLASS_DEF(DAY) {
             }
         }
         
-        std::cout << g_copy << "\n";
-        
-        std::cout << x << "\n";
+        // std::cout << g_copy << "\n";
+        //
+        // std::cout << x << "\n";
         
         reportSolution(g_copy.cost());
     }
