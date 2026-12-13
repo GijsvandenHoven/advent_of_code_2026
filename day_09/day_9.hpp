@@ -291,7 +291,7 @@ struct Grid {
         for (auto& coord : coords) {
             for (auto& [x, y] : coord) {
                 if (all_opts.contains({x,y}) && all_opts.at({x,y}).size() > 1) {
-                    eliminate_illegal_options(all_opts, x, y);
+                    eliminate_illegal_options_v2(all_opts, x, y);
                 }
             }
         }
@@ -300,7 +300,6 @@ struct Grid {
         for (auto& [coord, opts] : all_opts) {
             if (opts.empty()) throw std::logic_error("!!! no solutions !!!");
             if (opts.size() == 1) {
-                // std::cout << "FILL " << coord.first << ", " << coord.second << " : " << *opts.begin() << "\n";
                 ++filled;
                 get_t(coord.first, coord.second).t = *opts.begin();
             }
@@ -348,7 +347,7 @@ struct Grid {
             opts.at({x,y}).erase(TileType::S);
         }
     }
-
+    
     struct Walker {
         std::pair<int,int> pos{};
         std::pair<int,int> prev{};
@@ -373,6 +372,78 @@ struct Grid {
         }
     };
 
+    void eliminate_illegal_options_v2(MetaPiece& opts, int x, int y) {
+        const Tile& left = get_t(x-1, y);
+        const Tile& right = get_t(x+1, y);
+        const Tile& up = get_t(x, y-1);
+        const Tile& down = get_t(x, y+1);
+        Tile& self = get_t(x,y);
+
+        auto& allowed = opts.at({x,y});
+
+        auto walker_reachable = [&](int gx, int gy) -> bool {
+            bool reached = false;
+            // not at all efficient, any legal piece connects to the same point. We know there is only one connection point, too.
+            // Too bad!
+            for (auto& opt : allowed) {
+
+                Walker w({x,y}, {x,y});
+                auto w_n = w.next(opt);
+
+                if (get_t(w_n.pos.first, w_n.pos.second).t == TileType::B) {
+                    w.prev = w_n.pos;
+                    w_n = w.next(opt); // this way is into a dot, which we don't want. Go the other way then.
+                }
+
+                if (get_t(w_n.pos.first, w_n.pos.second).t == TileType::B) { // if this is also a dot, this option is bullshit. Can't check anything yet.
+                    continue;
+                }
+
+                reached = reached || is_blank_reachable_with_walker(w_n, gx, gy);
+            }
+
+            return reached;
+        };
+
+        if (self.t != TileType::B) return; // no point to do anything.
+
+        if (up.t == TileType::B) { // I am dot and above is dot. Can I reach above with a walker from here? Then this piece may not point up.
+            if (walker_reachable(x, y-1)) {
+                allowed.erase(TileType::L);
+                allowed.erase(TileType::J);
+                allowed.erase(TileType::V);
+            }
+        }
+        if (left.t == TileType::B) { // I am dot and left is dot. Can I reach left with a walker from here? Then this piece may not point left.
+            if (walker_reachable(x-1, y)) {
+                allowed.erase(TileType::S);
+                allowed.erase(TileType::J);
+                allowed.erase(TileType::H);
+            }
+        }
+        if (right.t == TileType::B) { // I am dot and right is dot. Can I reach right with a walker from here? Then this piece may not point right.
+            if (walker_reachable(x+1, y)) {
+                allowed.erase(TileType::L);
+                allowed.erase(TileType::F);
+                allowed.erase(TileType::H);
+            }
+        }
+        if (down.t == TileType::B) { // I am dot and down is dot. Can I reach down with a walker from here? Then this piece may not point down.
+            if (walker_reachable(x, y+1)) {
+                allowed.erase(TileType::F);
+                allowed.erase(TileType::S);
+                allowed.erase(TileType::V);
+            }
+        }
+    }
+
+    bool is_blank_reachable_with_walker(Walker w, int gx, int gy) {
+        while (get_t(w.pos.first, w.pos.second).t != TileType::B) {
+            w = w.next(get_t(w.pos.first, w.pos.second).t);
+        }
+        return w.pos.first == gx && w.pos.second == gy;
+    }
+    
     void fill_in_brute_force() {
         MetaPiece all_opts;
         std::vector<CoordSet> coords;
@@ -383,10 +454,10 @@ struct Grid {
 
         std::cout << " goal is " << all_opts.size() << "\n";
 
-        // todo: to aid in solving, implement a function that prints the path from a given coordinate w/ walker.
-        human_assistance_print_from_coord(7, 63);
+        // // to aid in solving, implement a function that prints the path from a given coordinate w/ walker.
+        // human_assistance_print_from_coord(7, 63);
 
-        walker_brute_force(all_opts, w, seen);
+        // walker_brute_force(all_opts, w, seen);
     }
 
     void human_assistance_print_from_coord(int x, int y) {
@@ -577,9 +648,9 @@ CLASS_DEF(DAY) {
             }
         }
         
-        // std::cout << g_copy << "\n";
+        std::cout << g_copy << "\n";
         //
-        std::cout << x << "\n";
+        // std::cout << x << "\n";
 
         if (! g_copy.is_grid_legal(true)) throw std::logic_error("bro..");
         
