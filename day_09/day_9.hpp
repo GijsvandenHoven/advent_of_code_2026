@@ -65,6 +65,30 @@ struct Tile {
         return os;
     }
 };
+
+struct Walker {
+    std::pair<int,int> pos{};
+    std::pair<int,int> prev{};
+
+    [[nodiscard]] Walker next(TileType t) const {
+        std::array<std::pair<int,int>, 2> opts;
+        switch (t) {
+            default: throw std::logic_error("Walker does't know what to do.");
+            case TileType::F: opts.at(0) = {pos.first + 1, pos.second}; opts.at(1) = {pos.first, pos.second + 1}; break;
+            case TileType::J: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first, pos.second - 1}; break;
+            case TileType::L: opts.at(0) = {pos.first + 1, pos.second}; opts.at(1) = {pos.first, pos.second - 1}; break;
+            case TileType::S: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first, pos.second + 1}; break;
+            case TileType::H: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first + 1, pos.second}; break;
+            case TileType::V: opts.at(0) = {pos.first, pos.second - 1}; opts.at(1) = {pos.first, pos.second + 1}; break;
+        }
+
+        if (opts.at(0) == prev) {
+            return Walker{opts.at(1), pos};
+        } else {
+            return Walker(opts.at(0), pos);
+        }
+    }
+};
     
 struct Grid {
     std::vector<Tile> data;
@@ -291,7 +315,7 @@ struct Grid {
         for (auto& coord : coords) {
             for (auto& [x, y] : coord) {
                 if (all_opts.contains({x,y}) && all_opts.at({x,y}).size() > 1) {
-                    eliminate_illegal_options_v2(all_opts, x, y);
+                    eliminate_options_that_make_loops(all_opts, x, y);
                 }
             }
         }
@@ -308,71 +332,7 @@ struct Grid {
         return filled;
     }
 
-    void eliminate_illegal_options(MetaPiece& opts, int x, int y) { // if this was extended to use a walker, it would do a lot better.
-        const Tile& left = get_t(x-1, y);
-        const Tile& left_d = get_t(x-1, y+1);
-        const Tile& left_u = get_t(x-1, y-1);
-        const Tile& right = get_t(x+1, y);
-        const Tile& right_d = get_t(x+1, y+1);
-        const Tile& right_u = get_t(x+1, y-1);
-        const Tile& up = get_t(x, y-1);
-        const Tile& down = get_t(x, y+1);
-        const Tile& self = get_t(x,y);
-
-        // std::cout << left_u << up << right_u << "\n" << left << self << right << "\n" << left_d << down << right_d << "\n";
-        // The third tile other than 'self' and the two checked does not even have to be '.'.
-        // Even if it is already filled in, for sure it is not connecting with the erased option.
-        if (right.t == TileType::S && right_d.t == TileType::J) {
-            opts.at({x,y}).erase(TileType::F); // cannot be F, would force a loop.
-        }
-        if (right.t == TileType::J && right_u.t == TileType::S) {
-            opts.at({x,y}).erase(TileType::L);
-        }
-        if (up.t == TileType::F && right_u.t == TileType::S) {
-            opts.at({x,y}).erase(TileType::L);
-        }
-        if (up.t == TileType::S && left_u.t == TileType::F) {
-            opts.at({x,y}).erase(TileType::J);
-        }
-        if (left.t == TileType::F && left_d.t == TileType::L) {
-            opts.at({x,y}).erase(TileType::S);
-        }
-        if (left.t == TileType::L && left_u.t == TileType::F) {
-            opts.at({x,y}).erase(TileType::J);
-        }
-        if (down.t == TileType::L && right_d.t == TileType::J) {
-            opts.at({x,y}).erase(TileType::F);
-        }
-        if (down.t == TileType::J && left_d.t == TileType::L) {
-            opts.at({x,y}).erase(TileType::S);
-        }
-    }
-    
-    struct Walker {
-        std::pair<int,int> pos{};
-        std::pair<int,int> prev{};
-
-        [[nodiscard]] Walker next(TileType t) const {
-            std::array<std::pair<int,int>, 2> opts;
-            switch (t) {
-                default: throw std::logic_error("Walker does't know what to do.");
-                case TileType::F: opts.at(0) = {pos.first + 1, pos.second}; opts.at(1) = {pos.first, pos.second + 1}; break;
-                case TileType::J: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first, pos.second - 1}; break;
-                case TileType::L: opts.at(0) = {pos.first + 1, pos.second}; opts.at(1) = {pos.first, pos.second - 1}; break;
-                case TileType::S: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first, pos.second + 1}; break;
-                case TileType::H: opts.at(0) = {pos.first - 1, pos.second}; opts.at(1) = {pos.first + 1, pos.second}; break;
-                case TileType::V: opts.at(0) = {pos.first, pos.second - 1}; opts.at(1) = {pos.first, pos.second + 1}; break;
-            }
-
-            if (opts.at(0) == prev) {
-                return Walker{opts.at(1), pos};
-            } else {
-                return Walker(opts.at(0), pos);
-            }
-        }
-    };
-
-    void eliminate_illegal_options_v2(MetaPiece& opts, int x, int y) {
+    void eliminate_options_that_make_loops(MetaPiece& opts, int x, int y) {
         const Tile& left = get_t(x-1, y);
         const Tile& right = get_t(x+1, y);
         const Tile& up = get_t(x, y-1);
@@ -442,107 +402,6 @@ struct Grid {
             w = w.next(get_t(w.pos.first, w.pos.second).t);
         }
         return w.pos.first == gx && w.pos.second == gy;
-    }
-    
-    void fill_in_brute_force() {
-        MetaPiece all_opts;
-        std::vector<CoordSet> coords;
-        get_metapiece(all_opts, coords);
-        // int count_to_fill_in = static_cast<int>(all_opts.size());
-        Walker w = {std::make_pair(0,0), std::make_pair(0,0)};
-        CoordSet seen;
-
-        std::cout << " goal is " << all_opts.size() << "\n";
-
-        // // to aid in solving, implement a function that prints the path from a given coordinate w/ walker.
-        // human_assistance_print_from_coord(7, 63);
-
-        // walker_brute_force(all_opts, w, seen);
-    }
-
-    void human_assistance_print_from_coord(int x, int y) {
-        const Tile& left = get_t(x-1, y);
-        const Tile& left_d = get_t(x-1, y+1);
-        const Tile& left_u = get_t(x-1, y-1);
-        const Tile& right = get_t(x+1, y);
-        const Tile& right_d = get_t(x+1, y+1);
-        const Tile& right_u = get_t(x+1, y-1);
-        const Tile& up = get_t(x, y-1);
-        const Tile& down = get_t(x, y+1);
-        const Tile& self = get_t(x,y);
-
-        std::cout << left_u << up << right_u << "\n" << left << self << right << "\n" << left_d << down << right_d << "\n";
-
-        if (self.t != TileType::B) throw std::logic_error("You screwed up the input.");
-        CoordSet seen;
-        seen.emplace(x,y);
-
-        Walker w {{x,y}, {x,y}};
-        if (left.t == TileType::H || left.t == TileType::F || left.t == TileType::L) {
-            w.pos = {x-1, y};
-        } else if (right.t == TileType::H || right.t == TileType::J || right.t == TileType::S) {
-            w.pos = {x+1, y};
-        } else if (up.t == TileType::V || up.t == TileType::F || up.t == TileType::S) {
-            w.pos = {x, y-1};
-        } else if (down.t == TileType::V || down.t == TileType::J || down.t == TileType::L) {
-            w.pos = {x, y+1};
-        } else throw std::logic_error("Nope.");
-
-        while ((! seen.contains({w.pos})) && get_t(w.pos.first, w.pos.second).t != TileType::B) {
-            seen.emplace(w.pos);
-            w = w.next(get_t(w.pos.first, w.pos.second).t);
-        }
-
-        std::cout << y+1 << ":" << x+1 << " - " << w.pos.second+1 << ":" << w.pos.first+1 << "\n";
-
-        // extra printage.
-        x = w.pos.first;
-        y = w.pos.second;
-
-        const Tile& _left = get_t(x-1, y);
-        const Tile& _left_d = get_t(x-1, y+1);
-        const Tile& _left_u = get_t(x-1, y-1);
-        const Tile& _right = get_t(x+1, y);
-        const Tile& _right_d = get_t(x+1, y+1);
-        const Tile& _right_u = get_t(x+1, y-1);
-        const Tile& _up = get_t(x, y-1);
-        const Tile& _down = get_t(x, y+1);
-        const Tile& _self = get_t(x,y);
-
-        std::cout << _left_u << _up << _right_u << "\n" << _left << _self << _right << "\n" << _left_d << _down << _right_d << "\n";
-    }
-
-    bool walker_brute_force(const MetaPiece& opts, const Walker w, CoordSet& seen, int solved = 0) {
-        std::cout << solved << "\n";
-        if (seen.contains(w.pos)) { // We made a cycle! unless we've filled in all the dots, that's a problem.
-            return solved == opts.size();
-        }
-        
-        seen.emplace(w.pos);
-        auto& tile = get_t(w.pos.first, w.pos.second);
-
-        
-        auto w_n = w.next(tile.t);
-        auto& tile_n = get_t(w_n.pos.first, w_n.pos.second);
-        if (tile_n.t != TileType::B) {
-            if (walker_brute_force(opts, w_n, seen, solved)) { // only thing to try is to just... walk this tile then.
-                return true;
-            }
-        } else {
-            for (auto& opt : opts.at({w_n.pos.first, w_n.pos.second})) {
-                tile_n.t = opt;
-                if (is_tile_legal(w_n.pos.first, w_n.pos.second, true)) {
-                    int n_solved = solved + 1;
-                    if (walker_brute_force(opts, w_n, seen, n_solved)) {
-                        return true;
-                    }
-                }
-                tile_n.t = TileType::B;
-            }
-        }
-        
-        seen.erase(w.pos);
-        return false;
     }
 
     [[nodiscard]] bool is_tile_legal(int x, int y, bool permit_dot_neighbors = false) const {
@@ -635,11 +494,8 @@ CLASS_DEF(DAY) {
         Grid g_copy = g;
         deduce_all(g_copy);
 
-        // now do more compilcated deductions.
+        // now do more compilcated deductions. Iteratively applied, it should eventually fill in the whole grid.
         while (g_copy.fill_in_deduction() ) { /*nothing*/ }
-
-        // Now deploy a walker to fill it in with every possible option...
-        g_copy.fill_in_brute_force();
         
         int x = 0;
         for (auto& t : g.data) {
@@ -647,11 +503,7 @@ CLASS_DEF(DAY) {
                 x ++;
             }
         }
-        
-        std::cout << g_copy << "\n";
-        //
-        // std::cout << x << "\n";
-
+        if (x > 0) throw std::logic_error("Deduction insufficient, could not solve all tiles.");
         if (! g_copy.is_grid_legal(true)) throw std::logic_error("bro..");
         
         reportSolution(g_copy.cost());
