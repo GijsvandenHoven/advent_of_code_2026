@@ -384,17 +384,23 @@ struct Grid {
         std::cout << " goal is " << all_opts.size() << "\n";
 
         // todo: to aid in solving, implement a function that prints the path from a given coordinate w/ walker.
-        human_assistance_print_from_coord(127, 4);
+        //human_assistance_print_from_coord(133, 137);
 
         // walker_brute_force(all_opts, w, seen);
     }
 
     void human_assistance_print_from_coord(int x, int y) {
         const Tile& left = get_t(x-1, y);
+        const Tile& left_d = get_t(x-1, y+1);
+        const Tile& left_u = get_t(x-1, y-1);
         const Tile& right = get_t(x+1, y);
+        const Tile& right_d = get_t(x+1, y+1);
+        const Tile& right_u = get_t(x+1, y-1);
         const Tile& up = get_t(x, y-1);
         const Tile& down = get_t(x, y+1);
         const Tile& self = get_t(x,y);
+
+        std::cout << left_u << up << right_u << "\n" << left << self << right << "\n" << left_d << down << right_d << "\n";
 
         if (self.t != TileType::B) throw std::logic_error("You screwed up the input.");
         CoordSet seen;
@@ -417,6 +423,22 @@ struct Grid {
         }
 
         std::cout << x << ", " << y << " - " << w.pos.first << ", " << w.pos.second << "\n";
+
+        // extra printage.
+        x = w.pos.first;
+        y = w.pos.second;
+
+        const Tile& _left = get_t(x-1, y);
+        const Tile& _left_d = get_t(x-1, y+1);
+        const Tile& _left_u = get_t(x-1, y-1);
+        const Tile& _right = get_t(x+1, y);
+        const Tile& _right_d = get_t(x+1, y+1);
+        const Tile& _right_u = get_t(x+1, y-1);
+        const Tile& _up = get_t(x, y-1);
+        const Tile& _down = get_t(x, y+1);
+        const Tile& _self = get_t(x,y);
+
+        std::cout << _left_u << _up << _right_u << "\n" << _left << _self << _right << "\n" << _left_d << _down << _right_d << "\n";
     }
 
     bool walker_brute_force(const MetaPiece& opts, const Walker w, CoordSet& seen, int solved = 0) {
@@ -554,7 +576,7 @@ CLASS_DEF(DAY) {
             }
         }
         
-        // std::cout << g_copy << "\n";
+        std::cout << g_copy << "\n";
         //
         // std::cout << x << "\n";
         
