@@ -384,9 +384,9 @@ struct Grid {
         std::cout << " goal is " << all_opts.size() << "\n";
 
         // todo: to aid in solving, implement a function that prints the path from a given coordinate w/ walker.
-        human_assistance_print_from_coord(127, 71);
+        human_assistance_print_from_coord(7, 63);
 
-        // walker_brute_force(all_opts, w, seen);
+        walker_brute_force(all_opts, w, seen);
     }
 
     void human_assistance_print_from_coord(int x, int y) {
@@ -442,6 +442,7 @@ struct Grid {
     }
 
     bool walker_brute_force(const MetaPiece& opts, const Walker w, CoordSet& seen, int solved = 0) {
+        std::cout << solved << "\n";
         if (seen.contains(w.pos)) { // We made a cycle! unless we've filled in all the dots, that's a problem.
             return solved == opts.size();
         }
