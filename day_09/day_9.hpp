@@ -14,7 +14,7 @@ NAMESPACE_DEF(DAY) {
 enum class TileType;
     
 using CoordSet = std::set<std::pair<int,int>>;
-using MetaPiece = std::map<std::pair<int,int>, TileType>; // locally valid solution meaning: at coordinate, use tiletype.
+using MetaPiece = std::map<std::pair<int,int>, std::set<TileType>>;
     
 enum class TileType {
     V = 0,
@@ -207,9 +207,11 @@ struct Grid {
         return can_fill_in;
     }
 
-    void backtrack_solve(const CoordSet::iterator point, const CoordSet::iterator end, MetaPiece& WIP, std::vector<MetaPiece>& out) {
+    void backtrack_solve(const CoordSet::iterator point, const CoordSet::iterator end, MetaPiece& WIP, MetaPiece& out) {
         if (point == end) {
-            out.emplace_back(WIP);
+            for (auto& [coord, set] : WIP) {
+                out[coord].insert(set.begin(), set.end());
+            }
             return;
         }
 
@@ -225,14 +227,14 @@ struct Grid {
         for (auto& possible : possible_in_spot(x, y)) {
 
             t.t = possible;
-            WIP.emplace(*point, possible);
+            WIP[*point].insert(possible);
 
             auto copy = point;
             ++copy;
-            backtrack_solve(copy, end, WIP, out);
+            backtrack_solve(copy, end, WIP, out); 
 
-            t.t = TileType::B;
             WIP.erase(*point);
+            t.t = TileType::B;
         }
     }
 
@@ -249,22 +251,18 @@ struct Grid {
         }
     }
 
-    void find_metapieces_for_cluster(std::vector<MetaPiece>& out, CoordSet& cluster) {
+    void find_metapieces_for_cluster(MetaPiece& all_options, const CoordSet& cluster) {
         MetaPiece M;
-        backtrack_solve(cluster.begin(), cluster.end(), M, out);
+        backtrack_solve(cluster.begin(), cluster.end(), M, all_options);
     }
-    
-    void fill_in_brute_force() {
-        // gather all the clusters of dots in need of solving.
-        std::vector<CoordSet> coords;
-        CoordSet assigned_to_cluster;
 
+    void get_clusters_of_dots(std::vector<CoordSet>& coords) {
+        CoordSet assigned_to_cluster;
         for (size_t y = 0; y < H; ++y) {
             for (size_t x = 0; x < W; ++x) {
                 auto coord = std::make_pair<int,int>(x, y);
                 auto& T = get_t(coord.first, coord.second);
                 if (T.t == TileType::B && ! assigned_to_cluster.contains(coord)) { // this has to become part of a cluster now.
-                    std::cout << "add a cluster\n";
                     CoordSet cluster;
                     create_cluster(cluster, coord);
                     assigned_to_cluster.insert(cluster.begin(), cluster.end());
@@ -272,17 +270,82 @@ struct Grid {
                 }
             }
         }
+    }
 
+    void get_metapiece(MetaPiece& out, std::vector<CoordSet>& coords) {
+        coords.clear();
+        out.clear();
+        get_clusters_of_dots(coords);
         
-        std::map<int, std::vector<MetaPiece>> metapieces; // locally valid solutions to the puzzle, mapped by index in coordsets.
-        for (auto& set : coords) {
-            std::vector<MetaPiece> local_solutions;
-            find_metapieces_for_cluster(local_solutions, set);
-            for (auto& sol : local_solutions) {
-                // try to disqualify the metasolution.
-                std::cout << ".";
+        for (const auto& cluster : coords) {
+            find_metapieces_for_cluster(out, cluster);
+        }
+    }
+    
+    int fill_in_deduction() {
+        // gather all the clusters of dots in need of solving.
+        MetaPiece all_opts;
+        std::vector<CoordSet> coords;
+        get_metapiece(all_opts, coords);
+
+        for (auto& coord : coords) {
+            for (auto& [x, y] : coord) {
+                if (all_opts.contains({x,y}) && all_opts.at({x,y}).size() > 1) {
+                    eliminate_illegal_options(all_opts, x, y);
+                }
             }
-            std::cout << "\n";
+        }
+        
+        int filled = 0;
+        for (auto& [coord, opts] : all_opts) {
+            if (opts.empty()) throw std::logic_error("!!! no solutions !!!");
+            if (opts.size() == 1) {
+                // std::cout << "FILL " << coord.first << ", " << coord.second << " : " << *opts.begin() << "\n";
+                ++filled;
+                get_t(coord.first, coord.second).t = *opts.begin();
+            }
+        }
+
+        return filled;
+    }
+
+    void eliminate_illegal_options(MetaPiece& opts, int x, int y) {
+        const Tile& left = get_t(x-1, y);
+        const Tile& left_d = get_t(x-1, y+1);
+        const Tile& left_u = get_t(x-1, y-1);
+        const Tile& right = get_t(x+1, y);
+        const Tile& right_d = get_t(x+1, y+1);
+        const Tile& right_u = get_t(x+1, y-1);
+        const Tile& up = get_t(x, y-1);
+        const Tile& down = get_t(x, y+1);
+        const Tile& self = get_t(x,y);
+
+        // std::cout << left_u << up << right_u << "\n" << left << self << right << "\n" << left_d << down << right_d << "\n";
+        // The third tile other than 'self' and the two checked does not even have to be '.'.
+        // Even if it is already filled in, for sure it is not connecting with the erased option.
+        if (right.t == TileType::S && right_d.t == TileType::J) {
+            opts.at({x,y}).erase(TileType::F); // cannot be F, would force a loop.
+        }
+        if (right.t == TileType::J && right_u.t == TileType::S) {
+            opts.at({x,y}).erase(TileType::L);
+        }
+        if (up.t == TileType::F && right_u.t == TileType::S) {
+            opts.at({x,y}).erase(TileType::L);
+        }
+        if (up.t == TileType::S && left_u.t == TileType::F) {
+            opts.at({x,y}).erase(TileType::J);
+        }
+        if (left.t == TileType::F && left_d.t == TileType::L) {
+            opts.at({x,y}).erase(TileType::S);
+        }
+        if (left.t == TileType::L && left_u.t == TileType::F) {
+            opts.at({x,y}).erase(TileType::J);
+        }
+        if (down.t == TileType::L && right_d.t == TileType::J) {
+            opts.at({x,y}).erase(TileType::F);
+        }
+        if (down.t == TileType::J && left_d.t == TileType::L) {
+            opts.at({x,y}).erase(TileType::S);
         }
     }
 
@@ -379,9 +442,12 @@ CLASS_DEF(DAY) {
             }
         }
 
-        // now do recursive backtracking.
-        g_copy.fill_in_brute_force();
+        // now do more compilcated deductions.
+        while (g_copy.fill_in_deduction() ) { /*nothing*/ }
+
+        // Now deploy a walker to fill it in with every possible option...
         std::cout << g_copy << "\n";
+        std::cout << x << "\n";
         
         reportSolution(g_copy.cost());
     }
