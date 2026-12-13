@@ -384,7 +384,7 @@ struct Grid {
         std::cout << " goal is " << all_opts.size() << "\n";
 
         // todo: to aid in solving, implement a function that prints the path from a given coordinate w/ walker.
-        human_assistance_print_from_coord(129, 134);
+        human_assistance_print_from_coord(127, 71);
 
         // walker_brute_force(all_opts, w, seen);
     }
@@ -422,7 +422,7 @@ struct Grid {
             w = w.next(get_t(w.pos.first, w.pos.second).t);
         }
 
-        std::cout << x << ", " << y << " - " << w.pos.first << ", " << w.pos.second << "\n";
+        std::cout << y+1 << ":" << x+1 << " - " << w.pos.second+1 << ":" << w.pos.first+1 << "\n";
 
         // extra printage.
         x = w.pos.first;
@@ -475,7 +475,6 @@ struct Grid {
 
     [[nodiscard]] bool is_tile_legal(int x, int y, bool permit_dot_neighbors = false) const {
         const Tile& self = get_t(x, y);
-        std::cout << "\tl? " << self << "\n";
         if (self.t == TileType::B) return permit_dot_neighbors;
         if (self.t == TileType::O) return true;
 
@@ -579,7 +578,7 @@ CLASS_DEF(DAY) {
         
         // std::cout << g_copy << "\n";
         //
-        // std::cout << x << "\n";
+        std::cout << x << "\n";
 
         if (! g_copy.is_grid_legal(true)) throw std::logic_error("bro..");
         
