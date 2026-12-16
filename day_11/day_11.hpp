@@ -68,6 +68,7 @@ struct Instruction {
     }
 
     void calculate_reverse(std::set<int64_t>& possible, int64_t outcome) const {
+        auto pre = possible.size();
         int64_t candidate = calculate_reverse_no_cond(outcome);
         if (c == Condition::None) { // just translate it.
             possible.emplace(candidate);
@@ -85,6 +86,9 @@ struct Instruction {
                 possible.emplace(candidate);
             }
         }
+
+        auto after = possible.size();
+        std::cout << "INS: " << (!add ? std::to_string(X) + " - acc" : "acc + " + std::to_string(X)) << " added: " << (after - pre) << " items\n";
     }
 };
     

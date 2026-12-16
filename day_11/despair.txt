@@ -29,3 +29,105 @@ suspect running backwards works, branch on conditionals.
 2385 | 2384     acc = 4769 - acc if acc < 2385
 2385            acc = acc + -359
 2026
+
+
+It works, but it's too slow! surprise! There are at least tens of millions of answers. You really need the *count* somehow.
+
+acc = acc + -1 if acc < 2025
+
+goal is 2025
+no op yields a value.
+op _never_ yields a value
+
+goal is 2024
+no op never yields a value
+op never yields a value
+
+goal is 2023
+no op never yields.
+op yields at 2024 and lower.
+
+goal-to-digits-mapping:
+[-inf - 2023][2024][2025 - +inf]
+[     1     ][  0 ][     1     ]
+
+
+
+X = 48
+Y = 460
+
+cond = lambda acc: acc < Y
+calc = lambda acc: acc + X if cond(acc) else acc
+
+for i in range(Y-8, Y+1+8):
+    print(f"{i} -> {'!' if not cond(i) else ' '} {calc(i)}")
+    
+==== filling in the program ====
+
+
+        acc = acc + 48 if acc < 460
+            reach by no-op: [ 460  : +inf ]
+            reach by op   : [ -inf : 507  ]
+            reach by both : [ 460  : 507  ]
+            range of none : [ 508  : 459  ]   // op(Y + X) - Y-1 when '<' else max(Y+1, op(Y + X)) - op(Y+X) when '>'. 
+
+        acc = 2109 - acc if acc > 1055
+            reach by no-op: [ -inf : 1055 ]
+            reach by op   : [ -inf : 1053 ]
+            reach by both : [ -inf : 1053 ]
+            range of none : [ 1056 : +inf ]
+
+
+        acc = acc + -8 if acc > 1554
+            reach by no-op: [ -inf : 1554 ]
+            reach by op   : [ 1547 : +inf ]
+            reach by both : [ 1547 : 1554 ]
+            range of none : [ 1555 : 1546 ]  // min(Y-1, op(Y + X)) - op(Y+X) when '<' else max(Y+1, op(Y + X)) - op(Y+X) when '>'. 
+
+        acc = 3937 - acc
+            range of op   : [ -inf : +inf ]
+
+        acc = 4773 - acc if acc > 2385
+            reach by no-op: [ -inf : 2385 ]
+            reach by op   : [ -inf : 2387 ]
+            reach by both : [ 2387 : 2385 ] // this is an empty range.
+            range of none : [ 2388 : +inf ]
+
+        acc = acc + 1 if acc > 2380
+            range of no-op: [ -inf : 2380 ]
+            range of op   : [ 2382 : +inf ]
+            range of both : [ 2382 : 2380 ] // this is an empty range.
+            range of none : [ 2381 : 2381 ]
+
+        acc = 4765 - acc if acc < 2382
+            range of no-op: [ 2382 : +inf ]
+            range of op   : [ 2384 : +inf ]
+            range of both : [ 2384 : +inf ] 
+            range of none : [ -inf : 2381 ]
+
+        acc = acc + -1 if acc < 2384
+            range of no-op: [ 2384 : +inf ]  // Y - +inf when '<', else '-inf' - Y when '>'.
+            range of op   : [ -inf : 2382 ]  // -inf - op((Y-1) + X) when '<' else op(Y+1+X) - +inf when '>'.
+            range of both : [ 2384 : 2382 ]  // Y - op((Y-1) + X) when '<' else op((Y+1) +X) - Y when '>'.   // this is an empty range.
+            range of none : [ 2383 : 2383 ]  // op(Y + X) - Y-1 when '<' else max(Y+1, op(Y + X)) - op(Y+X) when '>'. 
+            
+        acc = 4769 - acc if acc < 2385
+            reach by no-op: [ 2385 : +inf ]  // Y - +inf when '<', else '-inf' - Y when '>'.
+            reach by op   : [ 2385 : +inf ]  // op(X - (Y-1)) - +inf when '<', else -inf - op(X - (Y+1)) when '>'.
+            reach by both : [ 2385 : +inf ]  // max(Y - op(X - (Y-1))) - +inf when '<', else op(X - (Y+1)) - Y when '>'.
+            range of none : [ -inf : 2384 ]  // -inf - min(Y-1, op(X - (Y-1))-1) when '<', else max(Y+1, (X - (Y+1))+1) - +inf when '>'.
+
+        acc = acc + -359
+            range of op   : [ -inf : +inf ]
+            
+            
+Let's say we start with 2026 and run the above data. The answer should be 40.
+
+    acc = acc + -359
+        2385
+        
+    table says: two ways reachable.
+
+
+
+TODO - idea: collapse the constant offsets by adding every subsequent condition that number.
