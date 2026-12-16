@@ -11,13 +11,16 @@
 
 NAMESPACE_DEF(DAY) {
 
+enum class Condition {
+    None,
+    Greater,
+    Lesser
+};
+    
 struct Instruction {
     Instruction() = delete;
     explicit Instruction(const std::string& input) {
-        std::function<bool(int64_t)> condition = [](int64_t){ return true; };
-        int64_t X = 0;
-        int64_t Y = 0;
-        bool add;
+        X = 0;
         std::istringstream ss(input);
         if (input[6] != 'a') {
             ss.seekg(6);
@@ -34,24 +37,29 @@ struct Instruction {
 
         if (ss.peek() == 'i') { // there is a condition.
             ss.seekg(ss.tellg() + std::istringstream::pos_type(7));
-            bool greater = ss.get() == '>';
+            c = ss.get() == '>' ? Condition::Greater : Condition::Lesser;
             ss >> Y;
-
-            if (greater) {
-                condition = [Y](int64_t acc) -> int64_t { return acc > Y; };
-            } else {
-                condition = [Y](int64_t acc) -> int64_t { return acc < Y; };
-            }
-        }
-
-        if (! add) {
-            perform = [condition, X](int64_t acc) -> int64_t { return condition(acc) ? X - acc : acc; };
         } else {
-            perform = [condition, X](int64_t acc) -> int64_t { return condition(acc) ? acc + X : acc; };
+            c = Condition::None;
+            Y = 0;
         }
+        
     }
-    
-    std::function<int64_t(int64_t)> perform = [](int64_t) { return 0; };
+
+    Condition c;
+    bool add;
+    int64_t X;
+    int64_t Y;
+
+    [[nodiscard]] int64_t perform(int64_t acc) const {
+        const bool condition_ok = c == Condition::None || (c == Condition::Greater && acc > Y) || (c == Condition::Lesser && acc < Y);
+
+        if (condition_ok) {
+            acc = add ? acc + X : X - acc;
+        }
+
+        return acc;
+    }
 };
     
 CLASS_DEF(DAY) {
@@ -64,8 +72,7 @@ CLASS_DEF(DAY) {
             program.emplace_back(line);
         }
     }
-
-    // the answer is not 2026.
+    
     void v1() const override {
         int64_t acc = 2026;
 
