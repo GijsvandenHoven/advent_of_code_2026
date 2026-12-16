@@ -60,6 +60,32 @@ struct Instruction {
 
         return acc;
     }
+
+    [[nodiscard]] int64_t calculate_reverse_no_cond(int64_t Z) const {
+        // A + X = Z -> Z - X = A
+        // X - A = Z -> -A = Z - X -> A = X - Z 
+        return add ? (Z - X) : (X - Z);
+    }
+
+    void calculate_reverse(std::set<int64_t>& possible, int64_t outcome) const {
+        int64_t candidate = calculate_reverse_no_cond(outcome);
+        if (c == Condition::None) { // just translate it.
+            possible.emplace(candidate);
+        } else {
+            auto is_condition_true = [this](int64_t v) {
+                return (c == Condition::Lesser && v < Y) || (c == Condition::Greater && v > Y);
+            };
+            
+            // The outcome is possible by no-op if the condition would not trigger on it.
+            if (! is_condition_true(outcome)) {
+                possible.emplace(outcome);
+            } 
+            // The outcome is possible by op if the acc would trigger on it.
+            if (is_condition_true(candidate)) {
+                possible.emplace(candidate);
+            }
+        }
+    }
 };
     
 CLASS_DEF(DAY) {
@@ -72,31 +98,71 @@ CLASS_DEF(DAY) {
             program.emplace_back(line);
         }
     }
+
+    int64_t execute_program(int64_t acc) const {
+        for (const auto& ins : program) {
+            acc = ins.perform(acc);
+        }
+
+        return acc;
+    }
     
     void v1() const override {
         int64_t acc = 2026;
 
-        for (const auto& ins : program) {
-            acc = ins.perform(acc);
-        }
+        acc = execute_program(acc);
         
         reportSolution(acc);
     }
 
-    void v2() const override {
-        std::vector<int64_t> test_set = {
-            2385,
-            2384
-        };
-
-        for (auto acc : test_set) {
-            for (const auto& ins : program) {
-                acc = ins.perform(acc);
+    void find_reverse_answers(std::set<int64_t>& answers, const int64_t goal, const int program_idx, std::vector<std::set<int64_t>>& cache) const {
+        if (program_idx < 0) { // 'is this value reachable when running 0 instructions?' -> yes, just set the ACC to it.
+            answers.emplace(goal);
+            return;
+        } else if (program_idx > 64 && !answers.empty()) {
+            std::cout << "write...\n";
+            std::ofstream out;
+            out.open("data.txt");
+            for (auto& i : answers) {
+                out << i << ", ";
             }
-            std::cout << acc << "\n";
+            out.close();
+            exit(-1);
+        }
+
+        if (cache.at(program_idx).contains(goal)) { // have the reverse calculations for this goal been done yet Y/N ?
+            return;
+        }
+
+        // if not: go and calculate them.
+        auto& ins = program.at(program_idx);
+        std::set<int64_t> possible;
+        ins.calculate_reverse(possible, goal);
+        for (auto previous : possible) {
+            cache.at(program_idx).emplace(previous);
+            find_reverse_answers(answers, previous, program_idx-1, cache);
+        }
+    }
+
+    void v2() const override {
+        std::set<int64_t> answers;
+        constexpr int64_t goal = 2026;
+
+        // do the reverse thing
+        std::vector<std::set<int64_t>> cache;
+        cache.resize(program.size());
+        find_reverse_answers(answers, goal, static_cast<int>(program.size()) - 1, cache);
+
+        // verification
+        for (auto v : answers) {
+            int64_t ans = execute_program(v);
+            if (ans != goal) {
+                throw std::logic_error("Verification failure, backwards calculation procudes incorrect answers.");
+            }
+            std::cout << "A: " << v << "\n";
         }
         
-        reportSolution(0);
+        reportSolution(answers.size());
     }
 
     void parseBenchReset() override {
