@@ -126,8 +126,22 @@ Let's say we start with 2026 and run the above data. The answer should be 40.
     acc = acc + -359
         2385
         
-    table says: two ways reachable.
-
+    acc = 4769 - acc if acc < 2385
+        table says: zero or two ways reachable.                 2
+            (2384, 2385)
+        
+    acc = acc + -1 if acc < 2384
+        table says: zero or one ways reachable                  1
+            (2384, 2385)
+            
+    acc = 4765 - acc if acc < 2382
+        table says: zero one or two ways reachable.             2
+            2385 | 2384 | 2380 | 2381
+            
+looking at output growth over time from a brute forcer....
+    * It looks like there are doublers, and filters
+    * If we can figure out if something is a filter, that's half the problem.
+    * We need to figure out how much will it filter? Keep lowest & highest value range that gets bisected?
 
 
 TODO - idea: collapse the constant offsets by adding every subsequent condition that number.

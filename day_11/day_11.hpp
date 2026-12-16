@@ -88,7 +88,7 @@ struct Instruction {
         }
 
         auto after = possible.size();
-        std::cout << "INS: " << (!add ? std::to_string(X) + " - acc" : "acc + " + std::to_string(X)) << " added: " << (after - pre) << " items\n";
+        // std::cout << "INS: " << (!add ? std::to_string(X) + " - acc" : "acc + " + std::to_string(X)) << " added: " << (after - pre) << " items\n";
     }
 };
     
@@ -123,16 +123,17 @@ CLASS_DEF(DAY) {
         if (program_idx < 0) { // 'is this value reachable when running 0 instructions?' -> yes, just set the ACC to it.
             answers.emplace(goal);
             return;
-        } else if (program_idx > 64 && !answers.empty()) {
-            std::cout << "write...\n";
-            std::ofstream out;
-            out.open("data.txt");
-            for (auto& i : answers) {
-                out << i << ", ";
-            }
-            out.close();
-            exit(-1);
         }
+        // else if (program_idx > 64 && !answers.empty()) {
+        //     std::cout << "write...\n";
+        //     std::ofstream out;
+        //     out.open("data.txt");
+        //     for (auto& i : answers) {
+        //         out << i << ", ";
+        //     }
+        //     out.close();
+        //     exit(-1);
+        // }
 
         if (cache.at(program_idx).contains(goal)) { // have the reverse calculations for this goal been done yet Y/N ?
             return;
@@ -164,6 +165,16 @@ CLASS_DEF(DAY) {
                 throw std::logic_error("Verification failure, backwards calculation procudes incorrect answers.");
             }
             std::cout << "A: " << v << "\n";
+        }
+
+        int i = 0;
+        std::cout << "CACHE\n";
+        for (auto& m : cache) {
+            std::cout << i++ << " (" << m.size() << "): ";
+            for (auto& v : m) {
+                std::cout << v << ", ";
+            }
+            std::cout << "\n";
         }
         
         reportSolution(answers.size());
