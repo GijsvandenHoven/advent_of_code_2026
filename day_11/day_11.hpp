@@ -11,6 +11,62 @@
 
 NAMESPACE_DEF(DAY) {
 
+constexpr int64_t MIN_INF = -0xDE0B6B3A7640000;
+constexpr int64_t MAX_INF = 0xDE0B6B3A7640000;
+    
+struct Range {
+    int64_t lower = MIN_INF;
+    int64_t upper = MAX_INF;
+
+    int64_t multiplicity = 1;
+    
+    static Range empty() { return Range{0,0,0}; }
+
+    private: void kill_empty() { if (lower > upper) *this = empty(); }
+    public:  [[nodiscard]] bool is_empty() const { return multiplicity == 0; }
+
+    // 'at' is inclusive on the lower range and exclusive on the upper range.
+    Range split(int64_t at) {
+        if (at < lower || at > upper) throw std::logic_error("Unecessary split.");
+        
+        Range left { lower, at, multiplicity };
+
+        lower = at + 1;
+        kill_empty();
+
+        return left;
+    }
+
+    // Given two ranges, create a third range, if applicable, for the overlap.
+    // Adjusts itself and the other so that the intersection of the three ranges is none.
+    Range consolidate(Range& other) {
+        int64_t start_overlap = std::max(lower, other.lower);
+        int64_t end_overlap = std::min(upper, other.upper);
+        int64_t overlap_mul = multiplicity + other.multiplicity;
+
+        if (start_overlap > end_overlap) return empty();
+
+        if (lower == start_overlap) {
+            lower = end_overlap + 1;
+            other.upper = start_overlap - 1;
+        } else { // other.lower == start_overlap
+            other.lower = end_overlap + 1;
+            upper = start_overlap - 1;
+        }
+
+        kill_empty();
+        other.kill_empty();
+
+        return Range { start_overlap, end_overlap, overlap_mul };
+    }
+};
+
+inline std::ostream& operator<<(std::ostream& os, const Range& r) {
+    static const auto str = [](int64_t i) -> std::string { if (i == MIN_INF) { return "-inf"; } else if (i == MAX_INF) { return "+inf"; } else { return std::to_string(i); } };
+    os << "[x" << r.multiplicity << " " << str(r.lower) << " : " << str(r.upper) << " ]";
+    return os;
+}
+    
 enum class Condition {
     None,
     Greater,
@@ -90,6 +146,51 @@ struct Instruction {
         auto after = possible.size();
         // std::cout << "INS: " << (!add ? std::to_string(X) + " - acc" : "acc + " + std::to_string(X)) << " added: " << (after - pre) << " items\n";
     }
+
+    void unconditional_calc(const Range& r, std::vector<Range>& out) const {
+        // just apply the offset to the r.
+        auto r_c = r;
+        if (r.lower == MIN_INF) {
+            if (add) { r_c.lower = MIN_INF; } else { r_c.upper = MAX_INF; }
+        } else {
+            auto v = perform(r.lower);
+            if (add) { r_c.lower = v; } else { r_c.upper = v; } 
+        }
+        if (r.upper == MAX_INF) {
+            if (add) { r_c.upper = MAX_INF; } else { r_c.lower = MIN_INF; }
+        } else {
+            auto v = perform(r.upper);
+            if (add)  { r_c.upper = v; } else { r_c.lower = v; }
+        }
+
+        out.emplace_back(r_c);
+    }
+
+    void calculate(const Range& r, std::vector<Range>& out) const {
+        if (c == Condition::None) {
+            unconditional_calc(r, out);
+        } else {
+            if ((r.lower >= Y && c == Condition::Lesser) || (r.upper <= Y && c == Condition::Greater)) { // false for whole range.
+                out.emplace_back(r); // full NOP.
+            } else if ((r.upper < Y && c == Condition::Lesser) || (r.lower > Y && c == Condition::Greater)) { // true for the whole range.
+                unconditional_calc(r, out);
+            } else {
+                auto r_c_right = r; // Y+1 : r.upper
+                auto r_c_left = r_c_right.split(Y); //  r.lower : Y
+
+                if (c == Condition::Greater) {
+                    unconditional_calc(r_c_right, out);
+                    out.emplace_back(r_c_left); // NOP.
+                } else {
+                    r_c_right.lower -= 1; // Y : r.upper
+                    r_c_left.upper -= 1; // r.lower : Y - 1;
+
+                    unconditional_calc(r_c_left, out);
+                    out.emplace_back(r_c_right);
+                }
+            }
+        }
+    }
 };
     
 CLASS_DEF(DAY) {
@@ -141,6 +242,7 @@ CLASS_DEF(DAY) {
     }
 
     void brute_force_for(int64_t goal) const {
+        std::cout << "BF FOR " << goal << "\n";
         std::set<int64_t> answers;
 
         // do the reverse thing
@@ -167,11 +269,71 @@ CLASS_DEF(DAY) {
             std::cout << "\n";
         }
     }
+    
+    
+    static void calc_ranges(const Instruction& ins, std::vector<Range>& in, std::vector<Range>& out) {
+        out.clear();
+        
+        for (auto& r : in) {
+            ins.calculate(r, out);
+        }
+        consolidate(out);
+        eliminate(out);
+
+        for (auto& r : out) {
+            std::cout << r << "; ";
+        }
+        std::cout << "\n";
+    }
+
+    static void consolidate(std::vector<Range>& out) {
+        std::vector<Range> intermediate;
+        intermediate.reserve(out.size());
+        for (int i = 0; i < out.size(); ++i) {
+            for (int j = i + 1; j < out.size(); ++j) {
+                intermediate.emplace_back(out.at(i).consolidate(out.at(j)));
+            }
+        }
+        out.insert(out.end(), intermediate.begin(), intermediate.end());
+    }
+
+    static void eliminate(std::vector<Range>& out) {
+        std::erase_if(out, [](Range& r) { return r.is_empty(); });
+    }
 
     void v2() const override {
         brute_force_for(2026);
+        brute_force_for(2028);
+        brute_force_for(2029);
+        brute_force_for(2027);
+        brute_force_for(2030);
+        brute_force_for(2031);
+        brute_force_for(2025);
+
+        std::vector<std::vector<Range>> ranges_per_layer;
+        ranges_per_layer.resize(program.size() + 1);
+        ranges_per_layer.at(0).emplace_back();
+        for (int i = 0; i < program.size(); ++i) {
+            auto& prev_ranges = ranges_per_layer.at(i);
+            auto& upcoming_ranges = ranges_per_layer.at(i+1);
+            auto& ins = program.at(i);
+            calc_ranges(ins, prev_ranges, upcoming_ranges);
+        }
+
+        auto& layer_with_answer = ranges_per_layer.back();
+        // Find the layer with 2026 in it. There should be precisely one.
+        int count = 0;
+        int64_t ans;
+        for (auto& r : layer_with_answer) {
+            if (r.lower <= 2026 && r.upper >= 2026) {
+                count++;
+                ans = r.multiplicity;
+            }
+        }
+
+        if (count != 1) throw std::logic_error("Multiple answers. (or zero...)");
         
-        reportSolution(0);
+        reportSolution(ans);
     }
 
     void parseBenchReset() override {

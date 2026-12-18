@@ -204,3 +204,15 @@ ranges:                             [2x 2028 : +inf ], [44x 2026 : 2026 ], [8x 2
 
 
 44 is not quite the right number , but don't trust the manual process. This procedure has potential.
+
+Algo after implementing says:
+[x2 2030 : +inf ]; [x22 2027 : 2027 ]; [x18 2028 : 2029 ]; [x40 2026 : 2026 ]; 
+
+Let's bruteforce for all these...
+2026: OK (known by example)
+2028: NOK: 20 vs 18.
+2029: NOK: 20 vs 18.
+2027: OK
+2030: OK
+2031: OK
+2025  (should be 0?)
