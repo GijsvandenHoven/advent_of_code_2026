@@ -119,21 +119,12 @@ CLASS_DEF(DAY) {
         reportSolution(acc);
     }
 
-    void find_reverse_answers(std::vector<int64_t>& answers, const int64_t goal, const int program_idx, const int stop_idx, std::vector<std::set<int64_t>>& cache) const {
-        if (program_idx < stop_idx) { // 'is this value reachable when running 0 instructions?' -> yes, just set the ACC to it.
-            answers.emplace_back(goal);
+    void find_reverse_answers(std::set<int64_t>& answers, const int64_t goal, const int program_idx, std::vector<std::set<int64_t>>& cache) const {
+        if (program_idx < 0) { // 'is this value reachable when running 0 instructions?' -> yes, just set the ACC to it.
+            answers.emplace(goal); // N.B. in practice this seems to be always unique,
+            // but the brute-forcer is not performant enough for the full puzzle so i'm not going to optimize that and risk incorrectness.
             return;
         }
-        // else if (program_idx > 64 && !answers.empty()) {
-        //     std::cout << "write...\n";
-        //     std::ofstream out;
-        //     out.open("data.txt");
-        //     for (auto& i : answers) {
-        //         out << i << ", ";
-        //     }
-        //     out.close();
-        //     exit(-1);
-        // }
 
         if (cache.at(program_idx).contains(goal)) { // have the reverse calculations for this goal been done yet Y/N ?
             return;
@@ -145,59 +136,42 @@ CLASS_DEF(DAY) {
         ins.calculate_reverse(possible, goal);
         for (auto previous : possible) {
             cache.at(program_idx).emplace(previous);
-            find_reverse_answers(answers, previous, program_idx-1, stop_idx, cache);
+            find_reverse_answers(answers, previous, program_idx-1, cache);
         }
     }
 
-    void v2() const override {
-        std::vector<int64_t> answers;
-        constexpr int64_t goal = 2026;
-        constexpr int split = 96;
+    void brute_force_for(int64_t goal) const {
+        std::set<int64_t> answers;
 
         // do the reverse thing
         std::vector<std::set<int64_t>> cache;
         cache.resize(program.size());
-        find_reverse_answers(answers, goal, static_cast<int>(program.size()) - 1, split, cache);
-        std::cout << "Step 1 done, " << answers.size() << " numbers.";
-        auto uniq = std::set<int64_t>(answers.begin(), answers.end());
-        answers = std::vector<int64_t>(uniq.begin(), uniq.end());
-        std::cout << " " << uniq.size() << " unique.\n";
+        find_reverse_answers(answers, goal, static_cast<int>(program.size()) - 1, cache);
 
-        std::set<int64_t> final;
-# pragma omp parallel for default(none) shared(std::cout, final, answers, cache)
-        for (int i = 0; i < answers.size(); ++i) {
-            std::vector<int64_t> results;
-            find_reverse_answers(results, answers.at(i), split - 1, 0, cache); // race conditions on cache can lead to double work, this is fine. std::set will fix it.
-
-#pragma omp critical
-            {
-                if (i % 100 == 0) std::cout << i << " / " << answers.size() << "\n";
-                final.insert(results.begin(), results.end());
-            }
-        }
-
-        std::cout << "Verifying\n";
-        answers = std::vector<int64_t>(final.begin(), final.end());
         // verification
         for (auto v : answers) {
             int64_t ans = execute_program(v);
             if (ans != goal) {
                 throw std::logic_error("Verification failure, backwards calculation produces incorrect answers.");
             }
-            // std::cout << "A: " << v << "\n";
+            std::cout << "A: " << v << "\n";
         }
 
         int i = 0;
         std::cout << "CACHE\n";
         for (auto& m : cache) {
             std::cout << i++ << " (" << m.size() << "): ";
-            // for (auto& v : m) {
-            //     std::cout << v << ", ";
-            // }
+            for (auto& v : m) {
+                std::cout << v << ", ";
+            }
             std::cout << "\n";
         }
+    }
+
+    void v2() const override {
+        brute_force_for(2026);
         
-        reportSolution(answers.size());
+        reportSolution(0);
     }
 
     void parseBenchReset() override {
