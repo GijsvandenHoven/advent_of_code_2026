@@ -43,7 +43,7 @@ struct Range {
         int64_t start_overlap = std::max(lower, other.lower);
         int64_t end_overlap = std::min(upper, other.upper);
         int64_t overlap_mul = multiplicity + other.multiplicity;
-
+        
         if (start_overlap > end_overlap) return empty();
 
         if (lower == start_overlap) {
@@ -204,15 +204,6 @@ CLASS_DEF(DAY) {
         }
     }
 
-    void debug_program(int64_t acc) const {
-        int i = 0;
-        for (const auto& ins : program) {
-            std::cout << i++ << ": " << acc << "\n";
-            acc = ins.perform(acc);
-        }
-        std::cout << i << ": " << acc << "\n\n";
-    }
-
     int64_t execute_program(int64_t acc) const {
         for (const auto& ins : program) {
             acc = ins.perform(acc);
@@ -321,15 +312,8 @@ CLASS_DEF(DAY) {
         // if (brute_force_for(2393) != 4) std::cout << "FAIL\n";
         // if (brute_force_for(2383) != 8) std::cout << "FAIL\n";
         // if (brute_force_for(2390) != 8) std::cout << "FAIL\n";
-        if (brute_force_for(2378) != 2) std::cout << "FAIL\n";
-        if (brute_force_for(2377) != 2) std::cout << "FAIL\n";
-
-        debug_program(409);
-        debug_program(435);
-        debug_program(483);
-        debug_program(510);
-
-        exit(-1);
+        // if (brute_force_for(2378) != 2) std::cout << "FAIL\n";
+        // if (brute_force_for(2377) != 2) std::cout << "FAIL\n";
 
         std::vector<std::vector<Range>> ranges_per_layer;
         ranges_per_layer.resize(program.size() + 1);
