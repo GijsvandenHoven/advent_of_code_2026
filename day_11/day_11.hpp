@@ -204,6 +204,15 @@ CLASS_DEF(DAY) {
         }
     }
 
+    void debug_program(int64_t acc) const {
+        int i = 0;
+        for (const auto& ins : program) {
+            std::cout << i++ << ": " << acc << "\n";
+            acc = ins.perform(acc);
+        }
+        std::cout << i << ": " << acc << "\n\n";
+    }
+
     int64_t execute_program(int64_t acc) const {
         for (const auto& ins : program) {
             acc = ins.perform(acc);
@@ -241,7 +250,7 @@ CLASS_DEF(DAY) {
         }
     }
 
-    void brute_force_for(int64_t goal) const {
+    int64_t brute_force_for(int64_t goal) const {
         std::cout << "BF FOR " << goal << "\n";
         std::set<int64_t> answers;
 
@@ -256,7 +265,7 @@ CLASS_DEF(DAY) {
             if (ans != goal) {
                 throw std::logic_error("Verification failure, backwards calculation produces incorrect answers.");
             }
-            std::cout << "A: " << v << "\n";
+            // std::cout << "A: " << v << "\n";
         }
 
         int i = 0;
@@ -268,6 +277,8 @@ CLASS_DEF(DAY) {
             }
             std::cout << "\n";
         }
+
+        return static_cast<int64_t>(cache[0].size());
     }
     
     
@@ -302,13 +313,23 @@ CLASS_DEF(DAY) {
     }
 
     void v2() const override {
-        brute_force_for(2026);
-        brute_force_for(2028);
-        brute_force_for(2029);
-        brute_force_for(2027);
-        brute_force_for(2030);
-        brute_force_for(2031);
-        brute_force_for(2025);
+        // if (brute_force_for(2394) != 2) std::cout << "FAIL\n";
+        // if (brute_force_for(2395) != 2) std::cout << "FAIL\n";
+        // if (brute_force_for(2379) != 4) std::cout << "FAIL\n";
+        // if (brute_force_for(2382) != 4) std::cout << "FAIL\n";
+        // if (brute_force_for(2391) != 4) std::cout << "FAIL\n";
+        // if (brute_force_for(2393) != 4) std::cout << "FAIL\n";
+        // if (brute_force_for(2383) != 8) std::cout << "FAIL\n";
+        // if (brute_force_for(2390) != 8) std::cout << "FAIL\n";
+        if (brute_force_for(2378) != 2) std::cout << "FAIL\n";
+        if (brute_force_for(2377) != 2) std::cout << "FAIL\n";
+
+        debug_program(409);
+        debug_program(435);
+        debug_program(483);
+        debug_program(510);
+
+        exit(-1);
 
         std::vector<std::vector<Range>> ranges_per_layer;
         ranges_per_layer.resize(program.size() + 1);
@@ -332,7 +353,8 @@ CLASS_DEF(DAY) {
         }
 
         if (count != 1) throw std::logic_error("Multiple answers. (or zero...)");
-        
+
+        // 17742324580 == TOO LOW.
         reportSolution(ans);
     }
 

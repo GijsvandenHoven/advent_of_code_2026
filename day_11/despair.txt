@@ -216,3 +216,96 @@ Let's bruteforce for all these...
 2030: OK
 2031: OK
 2025  (should be 0?)
+
+For this program:
+
+acc = acc + 48 if acc < 460
+acc = 1538 - acc
+acc = 2109 - acc if acc > 1055
+acc = acc + 513
+acc = acc + -8 if acc > 1554
+acc = 3937 - acc
+acc = 4773 - acc if acc > 2385
+acc = acc + 1 if acc > 2380
+
+2377 and 2378 should be 4, but reported is 2:
+[x2 -inf : 2378 ]; [x8 2387 : 2388 ]; [x6 2379 : 2379 ]; [x8 2382 : 2383 ]; [x8 2380 : 2380 ]; [x16 2384 : 2386 ];
+
+This one still has it:
+
+acc = acc + 48 if acc < 460
+acc = 1538 - acc
+acc = 2109 - acc if acc > 1055
+acc = acc + 513
+acc = acc + -8 if acc > 1554
+acc = 3937 - acc
+acc = 4773 - acc if acc > 2385 
+
+x2 on -inf - 2378 when should be 4.
+[x2 -inf : 2378 ]; [x8 2386 : 2387 ]; [x6 2379 : 2379 ]; [x8 2380 : 2382 ]; [x16 2383 : 2385 ]; 
+
+This one is OK:
+
+acc = acc + 48 if acc < 460
+acc = 1538 - acc
+acc = 2109 - acc if acc > 1055
+
+This one is OK:
+
+acc = acc + 48 if acc < 460
+acc = 1538 - acc
+acc = 2109 - acc if acc > 1055
+acc = acc + 513
+acc = acc + -8 if acc > 1554
+
+This one is OK:
+
+acc = acc + 48 if acc < 460
+acc = 1538 - acc
+acc = 2109 - acc if acc > 1055
+acc = acc + 513
+acc = acc + -8 if acc > 1554
+acc = 3937 - acc
+
+Failing line is at:
+
+acc = 4773 - acc if acc > 2385 
+
+Expect from manual work.
+    In:      [x2 2394 : +inf ]; [x4 2379 : 2382 ]; [x4 2391 : 2393 ]; [x8 2383 : 2390 ]; 
+    Out:     [x2 -inf : 2379 ]; [x4 2379 : 2382 ]; [x4 2380 : 2382 ]; [x8 2383 : 2385 ]; [x8 2383 : 2387 ]
+    Cons:    [x2 -inf : 2378 ]; [x6 2379 : 2379 ]; [x8 2380 : 2382 ]; [x16 2383 : 2385 ]; [x8 2386 : 2387 ]
+    
+    
+Where does it come from? algo seems matching implementation, 2 numbers are just not accounted for.
+
+0 (4): 409, 435, 483, 510, 
+
+0: 409   
+1: 457   [x1 -inf : 459 ]; [x1 508 : +inf ]; [x2 460 : 507 ]; 
+2: 1081  [x1 1079 : +inf ]; [x1 -inf : 1030 ]; [x2 1031 : 1078 ]; 
+3: 1028  [x2 -inf : 1030 ]; [x4 1031 : 1053 ]; 
+4: 1541  [x2 -inf : 1543 ]; [x4 1544 : 1566 ]; 
+5: 1541  [x2 -inf : 1543 ]; [x4 1555 : 1558 ]; [x4 1544 : 1546 ]; [x8 1547 : 1554 ]; 
+6: 2396  [x2 2394 : +inf ]; [x4 2379 : 2382 ]; [x4 2391 : 2393 ]; [x8 2383 : 2390 ]; 
+7: 2377  [x2 -inf : 2378 ]; [x8 2386 : 2387 ]; [x6 2379 : 2379 ]; [x8 2380 : 2382 ]; [x16 2383 : 2385 ]; 
+
+0: 435   
+1: 483   [x1 -inf : 459 ]; [x1 508 : +inf ]; [x2 460 : 507 ]; 
+2: 1055  [x1 1079 : +inf ]; [x1 -inf : 1030 ]; [x2 1031 : 1078 ]; 
+3: 1055  [x2 -inf : 1030 ]; [x4 1031 : 1053 ]; 
+4: 1568  [x2 -inf : 1543 ]; [x4 1544 : 1566 ]; 
+5: 1560  [x2 -inf : 1543 ]; [x4 1555 : 1558 ]; [x4 1544 : 1546 ]; [x8 1547 : 1554 ]; 
+6: 2377  [x2 2394 : +inf ]; [x4 2379 : 2382 ]; [x4 2391 : 2393 ]; [x8 2383 : 2390 ]; 
+7: 2377  [x2 -inf : 2378 ]; [x8 2386 : 2387 ]; [x6 2379 : 2379 ]; [x8 2380 : 2382 ]; [x16 2383 : 2385 ]; 
+
+WHY IS IT DROPPED AT LINE 3!!!!!!! WHAT?!!?!?!!?!?!?!!?!?!??!?!?!????!!!!
+
+Program:        acc = 2109 - acc if acc > 1055
+In:             [x1 1079 : +inf ]; [x1 -inf : 1030 ]; [x2 1031 : 1078 ];
+Out:            [x1 -inf : 1030 ]; [x1 -inf : 1030 ]; [x2 1031 : 1055 ]; [x2 1031 : 1053 ];
+Consolidate:    [x2 -inf : 1030 ]; [x4 1031 : 1053 ]; [x2 1054 : 1055 ]; 
+
+Actual:         [x2 -inf : 1030 ]; [x4 1031 : 1053 ]; 
+
+It's straight up dropping something =D NICE DUDE.
