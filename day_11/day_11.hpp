@@ -292,68 +292,141 @@ CLASS_DEF(DAY) {
         std::cout << "\n";
     }
 
+    static void consolidate(std::vector<Range>& out, const Range& a, const Range& b) {
+        int64_t start_overlap = std::max(a.lower, b.lower);
+        int64_t end_overlap = std::min(a.upper, b.upper);
+        int64_t overlap_mul = a.multiplicity + b.multiplicity;
+        
+        if (start_overlap > end_overlap) {
+            out.emplace_back(a);
+            out.emplace_back(b);
+            return;
+        }
+
+        Range c_a = a;
+        Range c_b = b;
+        if (a.lower == start_overlap) {
+            c_a.lower = end_overlap + 1;
+            c_b.upper = start_overlap - 1;
+        } else { // other.lower == start_overlap
+            c_b.lower = end_overlap + 1;
+            c_a.upper = start_overlap - 1;
+        }
+
+        const auto c_n = Range{start_overlap, end_overlap, overlap_mul};
+
+        out.emplace_back(c_a);
+        out.emplace_back(c_b);
+        out.emplace_back(c_n);
+    }
+
     static void consolidate(std::vector<Range>& out) {
-        std::ranges::sort(out, [](auto& A, auto& B) -> bool {
-            return A.lower < B.lower || (A.lower == B.lower && A.upper < B.upper);
-        });
 
+        // 100:105   105:110   106:109
+        // con(100:105, 105:110)  ->  100:104 - 105:105 - 106:110
+        // con(100:105, 106:109)  ->  added 100:105, 106:109 (?!)
+        // con(105:110, 106:109)  ->  added 105:106, 107:109, 110:110...
         std::vector<Range> intermediate;
-        int at = 0;
-        int64_t line = out.at(0).lower;
-        while (line <= out.back().upper) {
-            // find the next number after the line starting from 'at'.
-            int64_t next_lowest = out.at(at).upper;
-            for (int i = at + 1; i < out.size(); ++i) {
-                auto& candidate = out.at(i);
-                if (candidate.lower > next_lowest) break; // nothing coming up will beat it, since it's sorted lexicographically on 'lower' then 'upper'.
-
-                if (candidate.lower >= line && candidate.lower <= next_lowest) {
-                    next_lowest = candidate.lower;
-                }
-                if (candidate.upper >= line && candidate.upper <= next_lowest) {
-                    next_lowest = candidate.upper;
-                }
-            }
-            std::cout << "nxt: " << next_lowest << "; ";
-
-            // create a range with handling for unary size ranges.
-            Range r_new;
-            if (next_lowest == line || next_lowest == MAX_INF || next_lowest == MIN_INF) { // range of size 1, do not subtract.
-                r_new = Range { line, next_lowest, 0 };
-            } else {
-                r_new = Range { line,  next_lowest - 1, 0 };
-            }
-
-            // select all multiplicities that fit this line.
-            for (int i = at; i < out.size(); ++i) {
-                auto& target = out.at(i);
-                if (target.lower > r_new.upper) break; // pointless again, since sorted.
-                
-                if (target.contains(r_new.upper)) {
-                    r_new.multiplicity += target.multiplicity;
-                }
-            }
-
-            // Can this one be consolidated into the most recently added entry?
-            // Examples of this happening: [100 : 106] [105 : 110] -> [x1 100 : 104], [x2 105 : 105], [x2 106 : 106], [x1 107 : 110]: This could merge the inner two.
-            // if (! intermediate.empty()) {
-            //     auto& prev = intermediate.back();
-            //     if (prev.upper == r_new.lower - 1 && prev.multiplicity == r_new.multiplicity) {
-            //         // std::cout << "merge\n";
-            //         prev.upper = r_new.upper;
-            //         r_new.multiplicity = 0;
-            //     }
-            // }
-            
-            line = r_new.upper + 1;
-            if (r_new.multiplicity > 0) { intermediate.emplace_back(r_new); } // happens in merges and in gaps of coverage by ranges.
-
-            // update 'at' to the first number past the point.
-            for ( ; at < out.size(); ++at) {
-                auto& target = out.at(at);
-                if (target.upper >= line) break;
+        for (int i = 0; i < out.size(); ++i) {
+            for (int j = i; j < out.size(); ++j) {
+                consolidate(intermediate, out.at(i), out.at(j));
             }
         }
+
+        out = std::move(intermediate);
+        
+        // std::ranges::sort(out, [](auto& A, auto& B) -> bool {
+        //     return A.lower < B.lower || (A.lower == B.lower && A.upper < B.upper);
+        // });
+        //
+        // std::map<int64_t, int> histo;
+        // for (auto& r : out) {
+        //     histo[r.lower]++;
+        //     histo[r.upper]++;
+        // } // sorted ascending sequence of values that occur. 
+        //
+        // for (auto& r : out) {
+        //     std::cout << r << "; ";
+        // }
+        // std::cout << "\n";
+        //
+        // // select all multiplicities that fit this line.
+        // auto get_mult = [&out](Range& r_new) {
+        //     for (int i = 0; i < out.size(); ++i) {
+        //         auto& target = out.at(i);
+        //         if (target.lower > r_new.upper) break; // pointless again, since sorted.
+        //     
+        //         if (target.contains(r_new.upper)) {
+        //             r_new.multiplicity += target.multiplicity;
+        //         }
+        //     }
+        // };
+        //
+        // std::vector<Range> intermediate;
+        // // eliminate ranges of size 1 first. They are insanely annoying.
+        // for (auto& r : out) {
+        //     if (r.lower == r.upper) {
+        //         Range r_new = { r.lower, r.upper, 0};
+        //         get_mult(r_new);
+        //     }
+        // }
+        
+        // int at = 0;
+        // int64_t line = out.at(0).lower;
+        // while (line <= out.back().upper) {
+        //     // find the next number after the line starting from 'at'.
+        //     int64_t next_lowest = out.at(at).upper;
+        //     for (int i = at + 1; i < out.size(); ++i) {
+        //         auto& candidate = out.at(i);
+        //         if (candidate.lower > next_lowest) break; // nothing coming up will beat it, since it's sorted lexicographically on 'lower' then 'upper'.
+        //
+        //         if (candidate.lower >= line && candidate.lower <= next_lowest) {
+        //             next_lowest = candidate.lower;
+        //         }
+        //         if (candidate.upper >= line && candidate.upper <= next_lowest) {
+        //             next_lowest = candidate.upper;
+        //         }
+        //     }
+        //     std::cout << "nxt: " << next_lowest << "; ";
+        //
+        //     // create a range with handling for unary size ranges.
+        //     Range r_new;
+        //     if (next_lowest == line || next_lowest == MAX_INF || next_lowest == MIN_INF) { // range of size 1, do not subtract.
+        //         r_new = Range { line, next_lowest, 0 };
+        //     } else {
+        //         r_new = Range { line,  next_lowest - 1, 0 };
+        //     }
+        //
+        //     // select all multiplicities that fit this line.
+        //     for (int i = at; i < out.size(); ++i) {
+        //         auto& target = out.at(i);
+        //         if (target.lower > r_new.upper) break; // pointless again, since sorted.
+        //         
+        //         if (target.contains(r_new.upper)) {
+        //             r_new.multiplicity += target.multiplicity;
+        //         }
+        //     }
+        //
+        //     // Can this one be consolidated into the most recently added entry?
+        //     // Examples of this happening: [100 : 106] [105 : 110] -> [x1 100 : 104], [x2 105 : 105], [x2 106 : 106], [x1 107 : 110]: This could merge the inner two.
+        //     // if (! intermediate.empty()) {
+        //     //     auto& prev = intermediate.back();
+        //     //     if (prev.upper == r_new.lower - 1 && prev.multiplicity == r_new.multiplicity) {
+        //     //         // std::cout << "merge\n";
+        //     //         prev.upper = r_new.upper;
+        //     //         r_new.multiplicity = 0;
+        //     //     }
+        //     // }
+        //     
+        //     line = r_new.upper + 1;
+        //     if (r_new.multiplicity > 0) { intermediate.emplace_back(r_new); } // happens in merges and in gaps of coverage by ranges.
+        //
+        //     // update 'at' to the first number past the point.
+        //     for ( ; at < out.size(); ++at) {
+        //         auto& target = out.at(at);
+        //         if (target.upper >= line) break;
+        //     }
+        // }
 
         out = std::move(intermediate);
     }
