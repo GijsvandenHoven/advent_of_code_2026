@@ -15,22 +15,23 @@ enum class Dir {
     N, E, S, W
 };
 
+inline std::ostream& operator<<(std::ostream& os, const Dir& d) { os << (d == Dir::N ? 'N' : d == Dir::E ? 'E' : d == Dir::S ? 'S' : d == Dir::W ? 'W' : '?'); return os; } 
+
 using DirMap = std::map<std::pair<Dir,Dir>, int>;
     
 struct Room {
 
-    static Room parse(std::ifstream& input) {
-        Room r;
-        
+    static void parse_meta(Room& r, std::ifstream& input) {
         std::string ln;
-        std::getline(input, ln);
-        r.name = ln[6];
-        std::getline(input, ln); // newline.
-
         while (std::getline(input, ln), ! ln.empty()) {
             r.meta.emplace_back(ln.begin(), ln.end());
-        }
 
+            if (input.peek() == EOF) break;
+        }
+    }
+
+    static void parse_maze(Room& r, std::ifstream& input) {
+        std::string ln;
         std::vector<std::vector<char>> mundane;
         while (std::getline(input, ln), ! ln.empty()) {
             mundane.emplace_back(ln.begin(), ln.end());
@@ -44,10 +45,21 @@ struct Room {
                 r.maze.back().emplace_back(c == '.');
             }
         }
+    }
 
-        std::getline(input, ln); // consume extra \n.
+    static Room parse(std::ifstream& input) {
+        Room r;
+        
+        std::string ln;
+        std::getline(input, ln);
+        r.name = ln[6];
+        std::getline(input, ln); // newline.
 
-        r.solve_maze();
+        parse_meta(r, input);
+
+        parse_maze(r, input);
+
+        std::getline(input, ln); // consume extra \n. that the puzzle input uses to separate rooms.
 
         return r;
     }
@@ -71,6 +83,16 @@ struct Room {
                 maze_sols.emplace(std::make_pair(key, k2), distances.at(p2.second).at(p2.first));
             }
         }
+
+        // Check: Do rooms exist that have more than one exit?
+        // int exit_count = 0;
+        // for (auto& [path, cost] : maze_sols) {
+        //     if (cost != 0 && cost != inf_dist) {
+        //         std::cout << name << ": (" << cost << ") " << path.first << "-" << path.second << "\n";
+        //         ++exit_count;
+        //     }
+        // }
+        // if (exit_count > 2) std::cout << "\t! " << name << "\n";
     }
 
     void BFS_maze(std::vector<std::vector<int>>& distances, std::pair<int,int> start) const {
@@ -104,14 +126,58 @@ struct Room {
             }
         }
     }
+
+    void solve_meta(const std::map<char, Room>& mundane_solutions) {
+        // Let's be thorough and check _every_ entry point, to enforce my theory that every meta room still only has cardinal center point in/out.
+        std::vector<std::pair<int,int>> points;
+
+        int i = 0;
+        for (auto& row : meta) {
+            if (i == 0 || i == meta.size() - 1) {
+                for (int j = 0; j < row.size(); ++j) {
+                    points.emplace_back(j, i);
+                }
+            } else {
+                points.emplace_back(0, i);
+                points.emplace_back(row.size() - 1, i);
+            }
+            
+            ++i;
+        }
+
+        for (auto& p : points) {
+            std::vector<std::vector<int>> distances;
+            BFS_meta(distances, p, mundane_solutions);
+        }
+    }
+
+    void BFS_meta(std::vector<std::vector<int>>& distances, std::pair<int,int> start, const std::map<char, Room>& mundane_solutions) const {
+        // std::cout << name << ": solve for " << start.first << ", " << start.second << "\n";
+        auto can_go_to_here = [&](char k, Dir f, Dir t) -> bool {
+            auto dist = mundane_solutions.at(k).maze_sols.at({f,t});
+            return dist != 0 && dist != inf_dist;
+        };
+        // todo: dealing with corners.
+        // auto get_enter = [this](std::pair<int,int> p) -> Dir {
+        //     if (p.first == 0) return Dir::E;
+        //     if (p.first == )
+        // };
+        // init to all inf.
+        const std::vector input(maze.size(), inf_dist);
+        distances.resize(maze.size(), input);
+
+        char key = meta.at(start.second).at(start.first);
+    }
     
     std::vector<std::vector<bool>> maze;
     std::vector<std::vector<char>> meta;
 
     char name = '\0';
     DirMap maze_sols;
+    DirMap meta_sols;
 
     static constexpr int inf_dist = 999'999'999;
+    static constexpr std::array<Dir, 4> dirs = {{ Dir::N, Dir::E, Dir::S, Dir::W }};
 };
     
 CLASS_DEF(DAY) {
@@ -123,9 +189,104 @@ CLASS_DEF(DAY) {
             Room r = Room::parse(input);
             rooms.emplace(r.name, r);
         }
+
+        // Yeah, I am solving part of the puzzle in the parse step. What will you do about it?
+        // It's this or copy the rooms map in the solution with my architecture.
+        for (auto& r : rooms | std::views::values) {
+            r.solve_maze();
+        }
+        for (auto& r : rooms | std::views::values) {
+            r.solve_meta(rooms);
+        }
     }
 
+    // I need to see what this nonsense looks like.
+    // Observations:   9 is a complete dead end. Nothing enters and leaves. Useless trash block.
+    //                 2 is a diagonal passage. from center bottom to right, from left to top.
+    //                 t is a diagonal passage. from center bottom to left, from top to right.
+    //                 T is a left-to-right passage.
+    //                     This makes sense then, because of T being T -> T -> t -> t -> 2 -> 2 -> T.
+    //                     Furthermore then, A T can be chained. 't' is 24 steps (either) and so is '2'.
+    //                     40 + 40 + 24 + 24 + 24 + 24 + 40 BUT extra step to transition, so + 6 = 222 steps for a double-expansion T.
+    //                      5 * 24 for a double-expanded 't'.
+    //                      5 * 24 for a double expanded '2' likewise.
+    //                      Adding a flat 6 again to transition between the double-expanded tiles, there is 1152 steps for triple expansion.
+    //                      5 * 120 * 4 -> 2400 tiles on the '2t' segment trip-expanded. Add 6 and 3xT -> 5862 for quad expansion.
+    //                      5 * 600 * 4 -> 12k tiles on '2t' quad expanded. Add 6 and 3xT -> 29'592 for quint expansion.
+    //                      5 * 3k * 4 -> 60k tiles on '2t' quint expanded. Add 6 and 3xT -> 148'782 for sext expansion
+    //                      5 * 15k * 4 -> 300k tiles on '2t' sext expanded. Add 6 and 3xT -> 746'352 for sept expansion.
+    //                      5 * 75k * 4 -> 1.5m tiles on '2t' sept expanded. Add 6 and 3xT -> 3'739'062 for oct expansion.
+    // not quite right. +1? 5 * 375k * 4 -> 7.5m tiles on '2t' oct expanded. Add 6 and 3xT -> 18'717'192??
+    // Not quite like the 19,472,200 answer. Something is wrong here? Maybe compounding off by one? Also, the end digit is stuck on '2'. 
+    void print_one_expansion() const {
+        auto& grid = rooms.at('T').meta;
+        // for each char, print the maze
+        // by printing the 5 rows
+        for (auto& row : grid) {
+            for (int i = 0; i < row.size(); ++i) { // square assumed.
+                // print every element at this sub-row.
+                for (auto c : row) {
+                    auto& m = rooms.at(c).maze;
+                    auto& mazerow = m.at(i);
+                    for (auto b : mazerow) std::cout << (b ? '.' : '#');
+                }
+                std::cout << "\n";
+            }
+        }
+    }
+
+    void human_solving_test_grounds() const {
+        // print_one_expansion();
+        Room test_r;
+        std::ifstream file;
+        file.open("../day_12/puzzle_T_expanded.txt");
+        Room::parse_maze(test_r, file);
+        file.close();
+
+        // Given this expansion of T, let's find out how many ways there really are through there.
+        // I suspect there is only one in each cardinal direction, AT MOST.
+        // get potential starting points from the perimeter.
+        int i = 0;
+        std::vector<std::pair<int,int>> entries;
+        for (auto& row : test_r.maze) {
+            if (i == 0 || i == test_r.maze.size() - 1) {
+                for (int j = 0; j < row.size(); ++j) {
+                    if (row.at(j)) {
+                        entries.emplace_back(j, i);
+                    }
+                }
+            }
+
+            if (row.at(0)) {
+                entries.emplace_back(0, i);
+            }
+            if (row.at(row.size() - 1)) {
+                entries.emplace_back(row.size() - 1, i);
+            }
+            
+            ++i;
+        }
+
+        std::cout << " There are " << entries.size() << " Entry points.\n"; // 4x19, kinda obvious. oops.
+
+        for (auto& entry : entries) {
+            std::vector<std::vector<int>> distances;
+            test_r.BFS_maze(distances, entry);
+            // for an exit to exist, it must have a distance value for some other entry. Except 0, of course. That's itself.
+            for (auto& exit : entries) {
+                auto& d = distances.at(exit.second).at(exit.first);
+                if (d != 0 && d != Room::inf_dist) {
+                    // Capital T of the main puzzle has 1180 steps to go from left to down, and it's the only path. That can be a good verification tool.
+                    std::cout << entry.first << ", " << entry.second << " has (" << d << " step) exit at " << exit.first << ", " << exit.second << "\n";
+                }
+            }
+        }
+    }
+
+    // 6131066257801 by 6131066257801 map. (19^10). Even just the meta tiles is 322687697779 by 322687697779.
     void v1() const override {
+        // human_solving_test_grounds();
+        
         reportSolution(0);
     }
 
