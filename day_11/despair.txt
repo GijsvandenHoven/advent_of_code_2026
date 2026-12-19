@@ -318,5 +318,14 @@ sorting?
 [ 100 : 105 ] [ 103 : 104 ] 
 
 Holy what an awful algorithm that is, it's a line-scan from lowest till highest with a billion edge cases and in-place corrections on the output
-FUUUUUUUUUUUUUUUCK
+FUUUUUUUUUUUUUUUCK it doesnt even work
 
+100 : 105    105 : 110   106 : 109
+
+100 : 104    105 : 105   106 : 109   110 : 110
+
+100:1
+105:2
+106:1
+109:1
+110:1

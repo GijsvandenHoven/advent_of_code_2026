@@ -283,8 +283,8 @@ CLASS_DEF(DAY) {
         for (auto& r : in) {
             ins.calculate(r, out);
         }
-        consolidate(out);
         eliminate(out);
+        consolidate(out);
 
         for (auto& r : out) {
             std::cout << r << "; ";
@@ -314,13 +314,14 @@ CLASS_DEF(DAY) {
                     next_lowest = candidate.upper;
                 }
             }
+            std::cout << "nxt: " << next_lowest << "; ";
 
             // create a range with handling for unary size ranges.
             Range r_new;
-            if (next_lowest == line) { // range of size 1, do not subtract.
+            if (next_lowest == line || next_lowest == MAX_INF || next_lowest == MIN_INF) { // range of size 1, do not subtract.
                 r_new = Range { line, next_lowest, 0 };
             } else {
-                r_new = Range { line, next_lowest - 1, 0 };
+                r_new = Range { line,  next_lowest - 1, 0 };
             }
 
             // select all multiplicities that fit this line.
@@ -335,14 +336,14 @@ CLASS_DEF(DAY) {
 
             // Can this one be consolidated into the most recently added entry?
             // Examples of this happening: [100 : 106] [105 : 110] -> [x1 100 : 104], [x2 105 : 105], [x2 106 : 106], [x1 107 : 110]: This could merge the inner two.
-            if (! intermediate.empty()) {
-                auto& prev = intermediate.back();
-                if (prev.upper == r_new.lower - 1 && prev.multiplicity == r_new.multiplicity) {
-                    // std::cout << "merge\n";
-                    prev.upper = r_new.upper;
-                    r_new.multiplicity = 0;
-                }
-            }
+            // if (! intermediate.empty()) {
+            //     auto& prev = intermediate.back();
+            //     if (prev.upper == r_new.lower - 1 && prev.multiplicity == r_new.multiplicity) {
+            //         // std::cout << "merge\n";
+            //         prev.upper = r_new.upper;
+            //         r_new.multiplicity = 0;
+            //     }
+            // }
             
             line = r_new.upper + 1;
             if (r_new.multiplicity > 0) { intermediate.emplace_back(r_new); } // happens in merges and in gaps of coverage by ranges.
