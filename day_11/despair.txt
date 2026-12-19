@@ -309,3 +309,14 @@ Consolidate:    [x2 -inf : 1030 ]; [x4 1031 : 1053 ]; [x2 1054 : 1055 ];
 Actual:         [x2 -inf : 1030 ]; [x4 1031 : 1053 ]; 
 
 It's straight up dropping something =D NICE DUDE.
+
+sorting?
+
+[100 : 200] [ 100 : 250 ][ 100 : 300] [ 101 : 105 ]
+[ 100 : 103 ] [ 102 : 105 ]
+[ 100 : 103 ] [ 104 : 105 ]
+[ 100 : 105 ] [ 103 : 104 ] 
+
+Holy what an awful algorithm that is, it's a line-scan from lowest till highest with a billion edge cases and in-place corrections on the output
+FUUUUUUUUUUUUUUUCK
+

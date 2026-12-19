@@ -37,6 +37,10 @@ struct Range {
         return left;
     }
 
+    [[nodiscard]] bool contains(int64_t v) const {
+        return (lower <= v) && (upper >= v);
+    }
+
     // Given two ranges, create a third range, if applicable, for the overlap.
     // Adjusts itself and the other so that the intersection of the three ranges is none.
     Range consolidate(Range& other) {
@@ -54,7 +58,7 @@ struct Range {
             upper = start_overlap - 1;
         }
 
-        kill_empty();
+        kill_empty(); // broken.
         other.kill_empty();
 
         return Range { start_overlap, end_overlap, overlap_mul };
@@ -289,14 +293,68 @@ CLASS_DEF(DAY) {
     }
 
     static void consolidate(std::vector<Range>& out) {
+        std::ranges::sort(out, [](auto& A, auto& B) -> bool {
+            return A.lower < B.lower || (A.lower == B.lower && A.upper < B.upper);
+        });
+
         std::vector<Range> intermediate;
-        intermediate.reserve(out.size());
-        for (int i = 0; i < out.size(); ++i) {
-            for (int j = i + 1; j < out.size(); ++j) {
-                intermediate.emplace_back(out.at(i).consolidate(out.at(j)));
+        int at = 0;
+        int64_t line = out.at(0).lower;
+        while (line <= out.back().upper) {
+            // find the next number after the line starting from 'at'.
+            int64_t next_lowest = out.at(at).upper;
+            for (int i = at + 1; i < out.size(); ++i) {
+                auto& candidate = out.at(i);
+                if (candidate.lower > next_lowest) break; // nothing coming up will beat it, since it's sorted lexicographically on 'lower' then 'upper'.
+
+                if (candidate.lower >= line && candidate.lower <= next_lowest) {
+                    next_lowest = candidate.lower;
+                }
+                if (candidate.upper >= line && candidate.upper <= next_lowest) {
+                    next_lowest = candidate.upper;
+                }
+            }
+
+            // create a range with handling for unary size ranges.
+            Range r_new;
+            if (next_lowest == line) { // range of size 1, do not subtract.
+                r_new = Range { line, next_lowest, 0 };
+            } else {
+                r_new = Range { line, next_lowest - 1, 0 };
+            }
+
+            // select all multiplicities that fit this line.
+            for (int i = at; i < out.size(); ++i) {
+                auto& target = out.at(i);
+                if (target.lower > r_new.upper) break; // pointless again, since sorted.
+                
+                if (target.contains(r_new.upper)) {
+                    r_new.multiplicity += target.multiplicity;
+                }
+            }
+
+            // Can this one be consolidated into the most recently added entry?
+            // Examples of this happening: [100 : 106] [105 : 110] -> [x1 100 : 104], [x2 105 : 105], [x2 106 : 106], [x1 107 : 110]: This could merge the inner two.
+            if (! intermediate.empty()) {
+                auto& prev = intermediate.back();
+                if (prev.upper == r_new.lower - 1 && prev.multiplicity == r_new.multiplicity) {
+                    // std::cout << "merge\n";
+                    prev.upper = r_new.upper;
+                    r_new.multiplicity = 0;
+                }
+            }
+            
+            line = r_new.upper + 1;
+            if (r_new.multiplicity > 0) { intermediate.emplace_back(r_new); } // happens in merges and in gaps of coverage by ranges.
+
+            // update 'at' to the first number past the point.
+            for ( ; at < out.size(); ++at) {
+                auto& target = out.at(at);
+                if (target.upper >= line) break;
             }
         }
-        out.insert(out.end(), intermediate.begin(), intermediate.end());
+
+        out = std::move(intermediate);
     }
 
     static void eliminate(std::vector<Range>& out) {
