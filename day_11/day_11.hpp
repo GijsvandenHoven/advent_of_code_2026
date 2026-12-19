@@ -41,27 +41,54 @@ struct Range {
         return (lower <= v) && (upper >= v);
     }
 
+    [[nodiscard]] bool overlaps(const Range& other) const {
+        int64_t start_overlap = std::max(lower, other.lower);
+        int64_t end_overlap = std::min(upper, other.upper);
+
+        return start_overlap <= end_overlap;
+    }
+
     // Given two ranges, create a third range, if applicable, for the overlap.
     // Adjusts itself and the other so that the intersection of the three ranges is none.
-    Range consolidate(Range& other) {
+    // Range consolidate(Range& other) {
+    //     int64_t start_overlap = std::max(lower, other.lower);
+    //     int64_t end_overlap = std::min(upper, other.upper);
+    //     int64_t overlap_mul = multiplicity + other.multiplicity;
+    //     
+    //     if (start_overlap > end_overlap) return empty();
+    //
+    //     if (lower == start_overlap) {
+    //         lower = end_overlap + 1;
+    //         other.upper = start_overlap - 1;
+    //     } else { // other.lower == start_overlap
+    //         other.lower = end_overlap + 1;
+    //         upper = start_overlap - 1;
+    //     }
+    //
+    //     kill_empty(); // broken.
+    //     other.kill_empty();
+    //
+    //     return Range { start_overlap, end_overlap, overlap_mul };
+    // }
+
+    void consolidate(const Range& other, std::vector<Range>& out) const {
         int64_t start_overlap = std::max(lower, other.lower);
         int64_t end_overlap = std::min(upper, other.upper);
         int64_t overlap_mul = multiplicity + other.multiplicity;
+
+        bool this_is_lower = lower < other.lower;
+        bool this_is_upper = upper > other.upper;
         
-        if (start_overlap > end_overlap) return empty();
+        if (start_overlap > end_overlap) throw std::logic_error("Not overlapping. Use 'bool overlaps'.");
 
-        if (lower == start_overlap) {
-            lower = end_overlap + 1;
-            other.upper = start_overlap - 1;
-        } else { // other.lower == start_overlap
-            other.lower = end_overlap + 1;
-            upper = start_overlap - 1;
-        }
+        // 105:105  105:106 -> [?x 105:104], [105:105], [106:106]
+        Range r_lower { this_is_lower ? lower : other.lower,start_overlap - 1, this_is_lower ? multiplicity : other.multiplicity } ;
+        Range r_middle { start_overlap, end_overlap, overlap_mul };
+        Range r_upper { end_overlap + 1, this_is_upper ? upper : other.upper, this_is_upper ? multiplicity : other.multiplicity };
 
-        kill_empty(); // broken.
-        other.kill_empty();
-
-        return Range { start_overlap, end_overlap, overlap_mul };
+        if (r_lower.lower <= r_lower.upper) out.emplace_back(r_lower);
+        out.emplace_back(r_middle);
+        if (r_upper.lower <= r_upper.upper) out.emplace_back(r_upper);
     }
 };
 
@@ -293,83 +320,126 @@ CLASS_DEF(DAY) {
     }
 
     static void consolidate(std::vector<Range>& out) {
-        std::vector<Range> intermediate;
+        bool changes_made;
+        std::cout << "BEGIN CONSOLIDATE\n";
+        do {
+            changes_made = false;
+            std::vector<Range> intermediate;
 
-        std::ranges::sort(out, [](auto& A, auto& B) -> bool {
-            return A.lower < B.lower || (A.lower == B.lower && A.upper < B.upper);
-        });
+            std::cout << "\tstep:\n\t\t"; for (auto& r : out) { std::cout << r << "; "; } std::cout << "\n";
 
-        std::cout << "pre:\n";
-        for (auto& r : out) {
-            std::cout << r << "; ";
-        }
-        std::cout << "\n";
-        
-        // select all multiplicities that fit this line.
-        auto get_mult = [&out](const int64_t value) -> int64_t {
-            int64_t multiplicity = 0;
-            for (auto & target : out) {
-                if (target.lower > value) break; // pointless again, since sorted.
-            
-                if (target.contains(value)) {
-                    multiplicity += target.multiplicity;
+            std::vector<bool> consumed;
+            consumed.resize(out.size(), false);
+
+            for (int i = 0; i < out.size(); ++i) {
+
+                if (consumed.at(i)) continue;
+                bool this_range_had_overlap = false;
+                
+                for (int j = i+1; j < out.size(); ++j) {
+
+                    if (consumed.at(j)) continue;
+                    
+                    auto& A = out.at(i);
+                    auto& B = out.at(j);
+
+                    if (A.overlaps(B)) {
+                        A.consolidate(B, intermediate);
+                        
+                        this_range_had_overlap = true;
+                        // A technically redundant to mark but... I'm done with all these bugs!
+                        consumed.at(i) = true;
+                        consumed.at(j) = true;
+                        break;
+                    }
                 }
-            }
-            return multiplicity;
-        };
-
-        // 100:105 ; 105:106 ; 105:110  106:109   -->  100, 104, 105, 106, 109, 110
-        auto find_next_lowest = [&out](const std::set<int64_t*>& used, int64_t line) {
-            int64_t best = out.back().upper;
-            int64_t* pick = nullptr;
-
-            for (auto & subject : out) {
-                if (! used.contains(&subject.lower) && subject.lower >= line && subject.lower <= best) {
-                    best = subject.lower;
-                    pick = &subject.lower;
+                
+                if (! this_range_had_overlap) {
+                    intermediate.emplace_back(out.at(i)); // No delta, just copy it over.
                 }
-
-                if (! used.contains(&subject.upper) && subject.upper >= line && subject.upper <= best) {
-                    best = subject.upper;
-                    pick = &subject.upper;
-                }
-            }
-
-            return std::make_pair(best, pick);
-        };
-
-        auto does_range_start_at = [&out](int64_t val) {
-            return std::ranges::any_of(out, [val](auto& r) { return r.lower == val; });
-        };
-
-        auto is_inf = [](int64_t v) { return v == MAX_INF || v == MIN_INF; };
-
-        std::set<int64_t*> consumed;
-        int64_t line = out.at(0).lower;
-        consumed.emplace(& out.at(0).lower);
-        std::cout << "vals:\n";
-        while (line <= out.back().upper) {
-            auto [next, pick] = find_next_lowest(consumed, line);
-            consumed.emplace(pick); // [x1 -inf : 1030 ]; [x2 1031 : 1078 ]; [x1 1079 : +inf ]; 
-
-            int64_t upper;
-            // does some range start at this number? Then we need to cut at -1.
-            if (does_range_start_at(next)) {
-                upper = is_inf(next) ? next : std::max(line, next-1);
-            } else {
-                upper = next;
+                
+                changes_made = changes_made || this_range_had_overlap;
             }
 
-            Range r_new = { line, upper, get_mult(upper) };
-
-            line = upper + 1; // todo: handle empty segments.
-            std::cout << upper << " - ";
-
-            intermediate.emplace_back(r_new);
-        }
-        std::cout << "\n";
-
-        out = std::move(intermediate);
+            out = std::move(intermediate);
+        } while (changes_made);
+        std::cout << "END CONSOLIDATE\n";
+        //
+        // std::ranges::sort(out, [](auto& A, auto& B) -> bool {
+        //     return A.lower < B.lower || (A.lower == B.lower && A.upper < B.upper);
+        // });
+        //
+        // std::cout << "pre:\n";
+        // for (auto& r : out) {
+        //     std::cout << r << "; ";
+        // }
+        // std::cout << "\n";
+        //
+        // // select all multiplicities that fit this line.
+        // auto get_mult = [&out](const int64_t value) -> int64_t {
+        //     int64_t multiplicity = 0;
+        //     for (auto & target : out) {
+        //         if (target.lower > value) break; // pointless again, since sorted.
+        //     
+        //         if (target.contains(value)) {
+        //             multiplicity += target.multiplicity;
+        //         }
+        //     }
+        //     return multiplicity;
+        // };
+        //
+        // // 100:105 ; 105:106 ; 105:110  106:109   -->  100, 104, 105, 106, 109, 110
+        // auto find_next_lowest = [&out](const std::set<int64_t*>& used, int64_t line) {
+        //     int64_t best = out.back().upper;
+        //     int64_t* pick = nullptr;
+        //
+        //     for (auto & subject : out) {
+        //         if (! used.contains(&subject.lower) && subject.lower >= line && subject.lower <= best) {
+        //             best = subject.lower;
+        //             pick = &subject.lower;
+        //         }
+        //
+        //         if (! used.contains(&subject.upper) && subject.upper >= line && subject.upper <= best) {
+        //             best = subject.upper;
+        //             pick = &subject.upper;
+        //         }
+        //     }
+        //
+        //     return std::make_pair(best, pick);
+        // };
+        //
+        // auto does_range_start_at = [&out](int64_t val) {
+        //     return std::ranges::any_of(out, [val](auto& r) { return r.lower == val; });
+        // };
+        //
+        // auto is_inf = [](int64_t v) { return v == MAX_INF || v == MIN_INF; };
+        //
+        // std::set<int64_t*> consumed;
+        // int64_t line = out.at(0).lower;
+        // consumed.emplace(& out.at(0).lower);
+        // std::cout << "vals:\n";
+        // while (line <= out.back().upper) {
+        //     auto [next, pick] = find_next_lowest(consumed, line);
+        //     consumed.emplace(pick); // [x1 -inf : 1030 ]; [x2 1031 : 1078 ]; [x1 1079 : +inf ]; 
+        //
+        //     int64_t upper;
+        //     // does some range start at this number? Then we need to cut at -1.
+        //     if (does_range_start_at(next)) {
+        //         upper = is_inf(next) ? next : std::max(line, next-1);
+        //     } else {
+        //         upper = next;
+        //     }
+        //
+        //     Range r_new = { line, upper, get_mult(upper) };
+        //
+        //     line = upper + 1; // todo: handle empty segments.
+        //     std::cout << upper << " - ";
+        //
+        //     intermediate.emplace_back(r_new);
+        // }
+        // std::cout << "\n";
+        //
+        // out = std::move(intermediate);
 
         
         //     // find the next number after the line starting from 'at'.
@@ -482,6 +552,7 @@ CLASS_DEF(DAY) {
         if (count != 1) throw std::logic_error("Multiple answers. (or zero...)");
 
         // 17742324580 == TOO LOW.
+        // 196886279602930 == THANK GOD.
         reportSolution(ans);
     }
 
