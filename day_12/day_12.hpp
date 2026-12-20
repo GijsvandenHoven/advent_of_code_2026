@@ -147,7 +147,8 @@ struct Room {
             BFS_meta(p, mundane_solutions);
         }
         for (auto& [dp, dist] : meta_sols) {
-            std::cout << dp.first << ", " << dp.second << " -> " << dist << "\n";
+            std::cout << dp.first << ", " << dp.second << " -> " << dist.cost << "\n\t";
+            for (auto& room : dist.sequence) { std::cout << room << " - "; } std::cout << "\n";
         }
     }
 
@@ -167,57 +168,53 @@ struct Room {
         };
         auto inv = [](Dir d) { return d == Dir::E ? Dir::W : d == Dir::W ? Dir::E : d == Dir::N ? Dir::S : d == Dir::S ? Dir::N : static_cast<Dir>(999);  };
 
-        std::queue<std::tuple<int,int,Dir,int>> q;
-        std::set<std::tuple<int,int,Dir>> seen;
+        std::queue<std::tuple<int,int,Dir,Path>> q; // Path has a vector getting copied into a queue, super cringe but building a sequence of pointers to parent like in the textbook seems... annoying :)
 
-        seen.emplace(start);
-        q.emplace(std::get<0>(start), std::get<1>(start), std::get<2>(start), 0);
+        // Straight up not needed because the puzzle has no cycles it appears. We would notice otherwise! (infinite loops)
+        // std::set<std::tuple<int,int,Dir>> seen;
+        // seen.emplace(start);
+        
+        Path p {{}, 0};
+        q.emplace(std::get<0>(start), std::get<1>(start), std::get<2>(start), p);
 
         while (! q.empty()) {
-            auto& [x, y, d, dist] = q.front();
+            auto [x, y, d, path] = q.front();
             char key = meta.at(y).at(x);
+            path.sequence.emplace_back(key);
             q.pop();
+
+            auto add_to_solutions_if_exit = [&](Dir exit) {
+                if (can_go_to_here(key, d, exit)) {
+                    // 1 is added because traversal cost is defined as the price to 'leave' this maze. This makes smooth connections with the start point assuming already being in.
+                    // In the topmost layer of the puzzle, this cost-of-one to leave must be subtracted. Inner layers do have to count it.
+                    int traversal_cost = 1 + path.cost + mundane_solutions.at(key).maze_sols.at({d, exit});
+                    Path p_c { path.sequence, traversal_cost };
+                    meta_sols[{std::get<2>(start), exit}] = p_c;
+                }
+            };
 
             // This position is an exit if it is on the edge and there exists a way to get out from our entry point.
             // This is duplicated snusk.
             if (x == 0) { // on the left edge, can we get west?
-                if (can_go_to_here(key, d, Dir::W)) {
-                    // 1 is added because traversal cost is defined as the price to 'leave' this maze. This makes smooth connections with the start point assuming already being in.
-                    // In the topmost layer of the puzzle, this cost-of-one to leave must be subtracted. Inner layers do have to count it.
-                    auto exit = Dir::W;
-                    int traversal_cost = 1 + dist + mundane_solutions.at(key).maze_sols.at({d, exit});
-                    meta_sols[{std::get<2>(start), exit}] = traversal_cost;
-                }
+                add_to_solutions_if_exit(Dir::W);
             } else if (x == meta.size() - 1) {
-                if (can_go_to_here(key, d, Dir::E)) {
-                    auto exit = Dir::E;
-                    int traversal_cost = 1 + dist + mundane_solutions.at(key).maze_sols.at({d, exit});
-                    meta_sols[{std::get<2>(start), exit}] = traversal_cost;
-                }
+                add_to_solutions_if_exit(Dir::E);
             }
             
             if (y == 0) {
-                if (can_go_to_here(key, d, Dir::N)) {
-                    auto exit = Dir::N;
-                    int traversal_cost = 1 + dist + mundane_solutions.at(key).maze_sols.at({d, exit});
-                    meta_sols[{std::get<2>(start), exit}] = traversal_cost;
-                }
+                add_to_solutions_if_exit(Dir::N);
             } else if (y == meta.size() - 1) {
-                if (can_go_to_here(key, d, Dir::S)) {
-                    auto exit = Dir::S;
-                    int traversal_cost = 1 + dist + mundane_solutions.at(key).maze_sols.at({d, exit});
-                    meta_sols[{std::get<2>(start), exit}] = traversal_cost;
-                }
+                add_to_solutions_if_exit(Dir::S);
             }
 
             // explore neighbors of this spot.
             for (auto& nd : dirs) {
-                auto path = std::make_pair(d, nd);
+                auto step = std::make_pair(d, nd);
                 auto nc = coord(nd, {x,y});
                 if (can_go_to_here(key, d, nd) && (nc.first >= 0 && nc.first < meta.size() && nc.second >= 0 && nc.second < meta.size())) {
-                    int this_dist = mundane_solutions.at(key).maze_sols.at(path); 
-                    seen.emplace(nc.first, nc.second, nd);
-                    q.emplace(nc.first, nc.second, inv(nd), dist + this_dist + 1);
+                    int this_dist = mundane_solutions.at(key).maze_sols.at(step);
+                    Path p_c { path.sequence, path.cost + this_dist + 1 };
+                    q.emplace(nc.first, nc.second, inv(nd), p_c);
                 }
             }
         }
@@ -228,7 +225,7 @@ struct Room {
 
     char name = '\0';
     DirMap maze_sols;
-    DirMap meta_sols;
+    PathMap meta_sols;
 
     static constexpr int inf_dist = 999'999'999;
     static constexpr std::array<Dir, 4> dirs = {{ Dir::N, Dir::E, Dir::S, Dir::W }};
