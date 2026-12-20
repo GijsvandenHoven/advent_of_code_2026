@@ -17,7 +17,13 @@ enum class Dir {
 
 inline std::ostream& operator<<(std::ostream& os, const Dir& d) { os << (d == Dir::N ? 'N' : d == Dir::E ? 'E' : d == Dir::S ? 'S' : d == Dir::W ? 'W' : '?'); return os; } 
 
+struct Path {
+    std::vector<char> sequence;
+    int64_t cost;
+};
+    
 using DirMap = std::map<std::pair<Dir,Dir>, int>;
+using PathMap = std::map<std::pair<Dir, Dir>, Path>;
     
 struct Room {
 
@@ -128,33 +134,24 @@ struct Room {
     }
 
     void solve_meta(const std::map<char, Room>& mundane_solutions) {
-        // Let's be thorough and check _every_ entry point, to enforce my theory that every meta room still only has cardinal center point in/out.
-        std::vector<std::tuple<int,int,Dir>> points;
-
-        int i = 0;
-        for (auto& row : meta) {
-            if (i == 0 || i == meta.size() - 1) {
-                for (int j = 0; j < row.size(); ++j) {
-                    Dir d = i == 0 ? Dir::N : Dir::S;
-                    points.emplace_back(j, i, d);
-                }
-            }
-
-            points.emplace_back(0, i, Dir::W);
-            points.emplace_back(row.size() - 1, i, Dir::E);
-            
-            ++i;
-        }
+        // commit 2e6204e6a8d010bb387c542b36b5dda74e6edd04 showed that only cardinal ends of all puzzle pieces are entry/exit points.
+        std::vector<std::tuple<int,int,Dir>> points = {
+            { meta.size()/2, 0, Dir::N },
+            { meta.size()-1, meta.size()/2, Dir::E },
+            { meta.size()/2, meta.size()-1, Dir::S },
+            { 0, meta.size()/2, Dir::W }
+        };
 
         std::cout << "Solve for " << name << "\n";
         for (auto& p : points) {
-            std::map<std::pair<int,int>, int> distances;
-            BFS_meta(distances, p, mundane_solutions);
+            BFS_meta(p, mundane_solutions);
+        }
+        for (auto& [dp, dist] : meta_sols) {
+            std::cout << dp.first << ", " << dp.second << " -> " << dist << "\n";
         }
     }
 
-    void BFS_meta(std::map<std::pair<int,int>, int>& distances, const std::tuple<int,int, Dir>& start, const std::map<char, Room>& mundane_solutions) const {
-        // std::cout << name << ": solve for " << std::get<0>(start) << ", " << std::get<1>(start) << " - " << std::get<2>(start) << "\n";
+    void BFS_meta(const std::tuple<int,int, Dir>& start, const std::map<char, Room>& mundane_solutions) {
         auto can_go_to_here = [&](char k, Dir f, Dir t) -> bool {
             auto dist = mundane_solutions.at(k).maze_sols.at({f,t});
             return dist != 0 && dist != inf_dist;
@@ -182,23 +179,34 @@ struct Room {
             q.pop();
 
             // This position is an exit if it is on the edge and there exists a way to get out from our entry point.
+            // This is duplicated snusk.
             if (x == 0) { // on the left edge, can we get west?
                 if (can_go_to_here(key, d, Dir::W)) {
-                    std::cout << "from " << std::get<0>(start) << ", " << std::get<1>(start) << ": " << std::get<2>(start) << " exit found at " << x << ", " << y << ": " << dist + mundane_solutions.at(key).maze_sols.at({d, Dir::W}) << "\n";
+                    // 1 is added because traversal cost is defined as the price to 'leave' this maze. This makes smooth connections with the start point assuming already being in.
+                    // In the topmost layer of the puzzle, this cost-of-one to leave must be subtracted. Inner layers do have to count it.
+                    auto exit = Dir::W;
+                    int traversal_cost = 1 + dist + mundane_solutions.at(key).maze_sols.at({d, exit});
+                    meta_sols[{std::get<2>(start), exit}] = traversal_cost;
                 }
             } else if (x == meta.size() - 1) {
                 if (can_go_to_here(key, d, Dir::E)) {
-                    std::cout << "from " << std::get<0>(start) << ", " << std::get<1>(start) << ": " << std::get<2>(start)  << " exit found at " << x << ", " << y << ": " << dist + mundane_solutions.at(key).maze_sols.at({d, Dir::E}) << "\n";
+                    auto exit = Dir::E;
+                    int traversal_cost = 1 + dist + mundane_solutions.at(key).maze_sols.at({d, exit});
+                    meta_sols[{std::get<2>(start), exit}] = traversal_cost;
                 }
             }
             
             if (y == 0) {
                 if (can_go_to_here(key, d, Dir::N)) {
-                    std::cout << "from " << std::get<0>(start) << ", " << std::get<1>(start) << ": " << std::get<2>(start)  << " exit found at " << x << ", " << y << ": " << dist + mundane_solutions.at(key).maze_sols.at({d, Dir::N}) << "\n";
+                    auto exit = Dir::N;
+                    int traversal_cost = 1 + dist + mundane_solutions.at(key).maze_sols.at({d, exit});
+                    meta_sols[{std::get<2>(start), exit}] = traversal_cost;
                 }
             } else if (y == meta.size() - 1) {
                 if (can_go_to_here(key, d, Dir::S)) {
-                    std::cout << "from " << std::get<0>(start) << ", " << std::get<1>(start) << ": " << std::get<2>(start)  << " exit found at " << x << ", " << y << ": " << dist + mundane_solutions.at(key).maze_sols.at({d, Dir::S}) << "\n";
+                    auto exit = Dir::S;
+                    int traversal_cost = 1 + dist + mundane_solutions.at(key).maze_sols.at({d, exit});
+                    meta_sols[{std::get<2>(start), exit}] = traversal_cost;
                 }
             }
 
@@ -263,7 +271,24 @@ CLASS_DEF(DAY) {
     //                      5 * 15k * 4 -> 300k tiles on '2t' sext expanded. Add 6 and 3xT -> 746'352 for sept expansion.
     //                      5 * 75k * 4 -> 1.5m tiles on '2t' sept expanded. Add 6 and 3xT -> 3'739'062 for oct expansion.
     // not quite right. +1? 5 * 375k * 4 -> 7.5m tiles on '2t' oct expanded. Add 6 and 3xT -> 18'717'192??
-    // Not quite like the 19,472,200 answer. Something is wrong here? Maybe compounding off by one? Also, the end digit is stuck on '2'. 
+    // Not quite like the 19,472,200 answer. Something is wrong here? Maybe compounding off by one? Also, the end digit is stuck on '2'.
+
+    // This was tried again using paths that act like puzzle pieces: A protrusion of 'one' to bridge the connection.
+    // Only on the final layer, the extra 'one' is removed.
+    // Proc: Know the string of meta it takes to move through the room.
+    // In the case of example T: 'T -> T -> t -> t -> 2 -> 2 -> T'.
+    // Costing, as produced by the meta solution map: 41+41+25+25+25+25+41
+    // The other rooms relevant, 't' and '2', have strings 't t t t t' and '2 2 2 2 2' respectively. Thus, its cost is 5x{itself} on an expansion.
+    // The cost per layer for T is then: 3xT + 2xt + 2x{2}.
+    // T(1) = 223 t(1) = 125   2(1) = 125    (from now on, t and 2 will be represented as one)
+    // T(2) = 3x T(1) + 4x t(1) = 1169  ;   t(2) = 5 x t(1) = 625
+    // T(3) = 3x T(2) + 4x t(2) = 6007  ;   t(3) = 5 x t(2) = 3125
+    // T(4) = 3x T(3) + 4x t(3) = 30521 ;   t(4) = 5 x t(3) = 15625
+    // T(5) = 3x T(4) + 4x t(4) = 154063    t(5) = 78125
+    // T(6) = 774689
+    // T(7) = 3886567
+    // T(8) = 19472201
+    // Ans = T(8) - 1 = 19472200.
     void print_one_expansion() const {
         auto& grid = rooms.at('T').meta;
         // for each char, print the maze
@@ -322,7 +347,9 @@ CLASS_DEF(DAY) {
             for (auto& exit : entries) {
                 auto& d = distances.at(exit.second).at(exit.first);
                 if (d != 0 && d != Room::inf_dist) {
-                    // Capital T of the main puzzle has 1180 steps to go from left to down, and it's the only path. That can be a good verification tool.
+                    // Capital T of the main puzzle has 1180 steps to go from left to right, and it's the only path. That can be a good verification tool.
+                    // This also means that the shape of the puzzle input, similar to the example, is a constantly expanded left-to-right.
+                    // Later note: the meta_solve reports 1181, which is indeed correct as it adds 1 at the end for 'traversal cost'.
                     std::cout << entry.first << ", " << entry.second << " has (" << d << " step) exit at " << exit.first << ", " << exit.second << "\n";
                 }
             }
