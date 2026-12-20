@@ -359,10 +359,54 @@ CLASS_DEF(DAY) {
         // human_solving_test_grounds();
 
         // Calculate the recurrence layers.
-        std::array<std::map<char, Path>, 9> answers;
-        // room(0) is defined as the entry for the meta sol. todo: multiple directions...
+        std::array<std::map<std::tuple<char, Dir, Dir>, int64_t>, 9> answers{};
+        // room(0) is defined as the entry for the meta sol.
+        // enter room(0) :
+        for (auto& [key, r] : rooms) {
+            for (auto from : Room::dirs) {
+                for (auto to : Room::dirs) {
+                    auto iter = r.meta_sols.find({from, to});
+                    if (iter != r.meta_sols.end()) {
+                        answers[0][{key, from, to}] = iter->second.cost;
+                    }
+                }
+            }
+        }
+
+        std::cout << "\n\nanswers[0]\n";
+        for (auto& [k, v] : answers[0]) {
+            auto& [key, from, to] = k;
+            std::cout << key << ": " << from << " - " << to << " = " << v << "\n";
+        }
+
+        // room(i) is given by sum of room(i-1) for each room in the sequence.
+        for (int i = 1; i < answers.size(); ++i) {
+            for (auto& [key, r] : rooms) {
+                for (auto from : Room::dirs) {
+                    for (auto to : Room::dirs) {
+                        auto iter = r.meta_sols.find({from, to});
+                        if (iter != r.meta_sols.end()) {
+                            int64_t the_cost = 0;
+                            auto& the_sequence = iter->second.sequence;
+                            for (auto [item, in, out] : the_sequence) {
+                                the_cost += answers[i-1].at({item, in, out});
+                            }
+                            answers[i][{key, from, to}] = the_cost;
+                        }
+                    }
+                }
+            }
+        }
+
+        std::cout << "\n\nanswers[8]\n";
+        for (auto& [k, v] : answers[8]) {
+            auto& [key, from, to] = k;
+            std::cout << key << ": " << from << " - " << to << " = " << v << "\n";
+        }
         
-        reportSolution(0);
+
+        // 834'239'268'979'600
+        reportSolution(answers[8].at({'T', Dir::E, Dir::W}) - 1);
     }
 
     void v2() const override {
