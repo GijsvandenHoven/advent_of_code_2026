@@ -129,44 +129,90 @@ struct Room {
 
     void solve_meta(const std::map<char, Room>& mundane_solutions) {
         // Let's be thorough and check _every_ entry point, to enforce my theory that every meta room still only has cardinal center point in/out.
-        std::vector<std::pair<int,int>> points;
+        std::vector<std::tuple<int,int,Dir>> points;
 
         int i = 0;
         for (auto& row : meta) {
             if (i == 0 || i == meta.size() - 1) {
                 for (int j = 0; j < row.size(); ++j) {
-                    points.emplace_back(j, i);
+                    Dir d = i == 0 ? Dir::N : Dir::S;
+                    points.emplace_back(j, i, d);
                 }
-            } else {
-                points.emplace_back(0, i);
-                points.emplace_back(row.size() - 1, i);
             }
+
+            points.emplace_back(0, i, Dir::W);
+            points.emplace_back(row.size() - 1, i, Dir::E);
             
             ++i;
         }
 
+        std::cout << "Solve for " << name << "\n";
         for (auto& p : points) {
-            std::vector<std::vector<int>> distances;
+            std::map<std::pair<int,int>, int> distances;
             BFS_meta(distances, p, mundane_solutions);
         }
     }
 
-    void BFS_meta(std::vector<std::vector<int>>& distances, std::pair<int,int> start, const std::map<char, Room>& mundane_solutions) const {
-        // std::cout << name << ": solve for " << start.first << ", " << start.second << "\n";
+    void BFS_meta(std::map<std::pair<int,int>, int>& distances, const std::tuple<int,int, Dir>& start, const std::map<char, Room>& mundane_solutions) const {
+        // std::cout << name << ": solve for " << std::get<0>(start) << ", " << std::get<1>(start) << " - " << std::get<2>(start) << "\n";
         auto can_go_to_here = [&](char k, Dir f, Dir t) -> bool {
             auto dist = mundane_solutions.at(k).maze_sols.at({f,t});
             return dist != 0 && dist != inf_dist;
         };
-        // todo: dealing with corners.
-        // auto get_enter = [this](std::pair<int,int> p) -> Dir {
-        //     if (p.first == 0) return Dir::E;
-        //     if (p.first == )
-        // };
-        // init to all inf.
-        const std::vector input(maze.size(), inf_dist);
-        distances.resize(maze.size(), input);
+        auto coord = [&](Dir d, const std::pair<int,int>& origin) -> std::pair<int,int> {
+            switch (d) {
+                case Dir::E: return {origin.first + 1, origin.second};
+                case Dir::W: return {origin.first - 1, origin.second};
+                case Dir::N: return {origin.first, origin.second - 1};
+                case Dir::S: return {origin.first, origin.second + 1};
+                default: throw std::logic_error("Dir enum corrupted.");
+            }
+        };
+        auto inv = [](Dir d) { return d == Dir::E ? Dir::W : d == Dir::W ? Dir::E : d == Dir::N ? Dir::S : d == Dir::S ? Dir::N : static_cast<Dir>(999);  };
 
-        char key = meta.at(start.second).at(start.first);
+        std::queue<std::tuple<int,int,Dir,int>> q;
+        std::set<std::tuple<int,int,Dir>> seen;
+
+        seen.emplace(start);
+        q.emplace(std::get<0>(start), std::get<1>(start), std::get<2>(start), 0);
+
+        while (! q.empty()) {
+            auto& [x, y, d, dist] = q.front();
+            char key = meta.at(y).at(x);
+            q.pop();
+
+            // This position is an exit if it is on the edge and there exists a way to get out from our entry point.
+            if (x == 0) { // on the left edge, can we get west?
+                if (can_go_to_here(key, d, Dir::W)) {
+                    std::cout << "from " << std::get<0>(start) << ", " << std::get<1>(start) << ": " << std::get<2>(start) << " exit found at " << x << ", " << y << ": " << dist + mundane_solutions.at(key).maze_sols.at({d, Dir::W}) << "\n";
+                }
+            } else if (x == meta.size() - 1) {
+                if (can_go_to_here(key, d, Dir::E)) {
+                    std::cout << "from " << std::get<0>(start) << ", " << std::get<1>(start) << ": " << std::get<2>(start)  << " exit found at " << x << ", " << y << ": " << dist + mundane_solutions.at(key).maze_sols.at({d, Dir::E}) << "\n";
+                }
+            }
+            
+            if (y == 0) {
+                if (can_go_to_here(key, d, Dir::N)) {
+                    std::cout << "from " << std::get<0>(start) << ", " << std::get<1>(start) << ": " << std::get<2>(start)  << " exit found at " << x << ", " << y << ": " << dist + mundane_solutions.at(key).maze_sols.at({d, Dir::N}) << "\n";
+                }
+            } else if (y == meta.size() - 1) {
+                if (can_go_to_here(key, d, Dir::S)) {
+                    std::cout << "from " << std::get<0>(start) << ", " << std::get<1>(start) << ": " << std::get<2>(start)  << " exit found at " << x << ", " << y << ": " << dist + mundane_solutions.at(key).maze_sols.at({d, Dir::S}) << "\n";
+                }
+            }
+
+            // explore neighbors of this spot.
+            for (auto& nd : dirs) {
+                auto path = std::make_pair(d, nd);
+                auto nc = coord(nd, {x,y});
+                if (can_go_to_here(key, d, nd) && (nc.first >= 0 && nc.first < meta.size() && nc.second >= 0 && nc.second < meta.size())) {
+                    int this_dist = mundane_solutions.at(key).maze_sols.at(path); 
+                    seen.emplace(nc.first, nc.second, nd);
+                    q.emplace(nc.first, nc.second, inv(nd), dist + this_dist + 1);
+                }
+            }
+        }
     }
     
     std::vector<std::vector<bool>> maze;
