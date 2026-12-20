@@ -18,7 +18,7 @@ enum class Dir {
 inline std::ostream& operator<<(std::ostream& os, const Dir& d) { os << (d == Dir::N ? 'N' : d == Dir::E ? 'E' : d == Dir::S ? 'S' : d == Dir::W ? 'W' : '?'); return os; } 
 
 struct Path {
-    std::vector<char> sequence;
+    std::vector<std::tuple<char,Dir,Dir>> sequence;
     int64_t cost;
 };
     
@@ -148,7 +148,7 @@ struct Room {
         }
         for (auto& [dp, dist] : meta_sols) {
             std::cout << dp.first << ", " << dp.second << " -> " << dist.cost << "\n\t";
-            for (auto& room : dist.sequence) { std::cout << room << " - "; } std::cout << "\n";
+            for (auto& room : dist.sequence) { std::cout << std::get<0>(room) << " (" << std::get<1>(room) << "|" << std::get<2>(room) << ") - "; } std::cout << "\n";
         }
     }
 
@@ -180,7 +180,6 @@ struct Room {
         while (! q.empty()) {
             auto [x, y, d, path] = q.front();
             char key = meta.at(y).at(x);
-            path.sequence.emplace_back(key);
             q.pop();
 
             auto add_to_solutions_if_exit = [&](Dir exit) {
@@ -189,6 +188,7 @@ struct Room {
                     // In the topmost layer of the puzzle, this cost-of-one to leave must be subtracted. Inner layers do have to count it.
                     int traversal_cost = 1 + path.cost + mundane_solutions.at(key).maze_sols.at({d, exit});
                     Path p_c { path.sequence, traversal_cost };
+                    p_c.sequence.emplace_back(key, d, exit);
                     meta_sols[{std::get<2>(start), exit}] = p_c;
                 }
             };
@@ -214,6 +214,7 @@ struct Room {
                 if (can_go_to_here(key, d, nd) && (nc.first >= 0 && nc.first < meta.size() && nc.second >= 0 && nc.second < meta.size())) {
                     int this_dist = mundane_solutions.at(key).maze_sols.at(step);
                     Path p_c { path.sequence, path.cost + this_dist + 1 };
+                    p_c.sequence.emplace_back(key, d, nd);
                     q.emplace(nc.first, nc.second, inv(nd), p_c);
                 }
             }
@@ -356,6 +357,10 @@ CLASS_DEF(DAY) {
     // 6131066257801 by 6131066257801 map. (19^10). Even just the meta tiles is 322687697779 by 322687697779.
     void v1() const override {
         // human_solving_test_grounds();
+
+        // Calculate the recurrence layers.
+        std::array<std::map<char, Path>, 9> answers;
+        // room(0) is defined as the entry for the meta sol. todo: multiple directions...
         
         reportSolution(0);
     }
